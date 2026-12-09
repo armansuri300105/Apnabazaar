@@ -83,16 +83,13 @@ const productSchema = new mongoose.Schema({
         type: String,
         default: "Pending",
         enum: ["Pending", "Approved", "reject", "Deleted"]
-    },
-    createdAt: {
-        type: Date,
-        default: Date.now
-    },
-    updatedAt: {
-        type: Date,
-        default: Date.now
     }
 }, {timestamps: true})
+
+productSchema.index({ isActive: 1, category: 1 });
+productSchema.index({ vendor: 1, isActive: 1 });
+productSchema.index({ isActive: 1, "ratings.average": -1, createdAt: -1 });
+productSchema.index({ name: "text", description: "text", brand: "text", category: "text" });
 
 const PRODUCT = mongoose.model("Product", productSchema);
 

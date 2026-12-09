@@ -7,9 +7,10 @@ import { FaArrowRight } from "react-icons/fa6";
 import {NavLink} from "react-router-dom"
 import { useContext } from "react";
 import { CartProductContext } from "../../../services/context";
+import { optimizeImage } from "../../../services/optimizeImage";
 
 export const Hbody1 = () => {
-  const {user, loadinguser} = useContext(CartProductContext)
+  const {user} = useContext(CartProductContext)
 
   const handleScroll = () => {
     const productsSection = document.getElementById("feature-products");
@@ -20,10 +21,6 @@ export const Hbody1 = () => {
   return (
     <div className="home-hero bg-[#f8f8f9] flex justify-center pt-[130px]">
       <div className="hero w-[80vw] flex justify-center gap-[30px] items-center">
-        {loadinguser ? (
-          <HeroSkeleton />
-        ) : (
-            <>
           <div className="hero-top-seciton">
             <div className="hero-text hero-section-text text-[42px] text-[#070616]">
               <div>Fresh Local Products</div>
@@ -86,7 +83,11 @@ export const Hbody1 = () => {
               </div>
             </div>
             <img
-              src="https://res.cloudinary.com/do9m8kc0b/image/upload/v1761470552/cznquruiggogxjiusc30.webp"
+              src={optimizeImage("https://res.cloudinary.com/do9m8kc0b/image/upload/v1761470552/cznquruiggogxjiusc30.webp", 600, 450)}
+              alt="Fresh local products delivered to your door"
+              width={532}
+              height={399}
+              fetchPriority="high"
               className="hero-text w-[532px] h-[399px] object-cover rounded-xl"
             />
             <div className="fruitimg-left h-[76px] w-[105px] bg-white rounded-2xl shadow-lg flex justify-center items-center -translate-x-6 -translate-y-12 ">
@@ -98,8 +99,6 @@ export const Hbody1 = () => {
               </div>
             </div>
           </div>
-          </>
-        )}
       </div>
     </div>
   )

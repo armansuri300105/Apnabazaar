@@ -1,14 +1,6 @@
-const Detail = ({product}) => {
+import { renderSafeMarkdown } from "../../services/safeMarkdown";
 
-  function renderBoldItalic(text) {
-    // Replace **bold** with <b>bold</b>
-    let html = text.replace(/\*\*(.*?)\*\*/g, "<b>$1</b>");
-    // Replace *italic* with <i>italic</i>
-    html = html.replace(/\*(.*?)\*/g, "<i>$1</i>");
-    // Preserve line breaks
-    html = html.replace(/\n/g, "<br/>");
-    return html;
-  }
+const Detail = ({product}) => {
   return (
     <>
         <div className="product-other-detail w-full p-[20px] border-2 rounded-xl flex gap-[30px]">
@@ -37,7 +29,7 @@ const Detail = ({product}) => {
               <h2 className="font-medium mb-[20px]">About this Product</h2>
               <div
                 style={{ whiteSpace: "pre-line" }}
-                dangerouslySetInnerHTML={{ __html: renderBoldItalic(product?.description || "") }}
+                dangerouslySetInnerHTML={{ __html: renderSafeMarkdown(product?.description || "") }}
               />
             </div>
         </div>

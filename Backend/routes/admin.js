@@ -43,7 +43,7 @@ router.put('/updateproductstatus', checkAdmin, updateProductStatus)
 // User Management
 // -------------
 // Get list of all users
-router.get('/getallusers', getAllUsers)
+router.get('/getallusers', checkAdmin, getAllUsers)
 // Get list of vendor applications
 router.get('/getvendors', checkAdmin, getVendors)
 // Approve vendor application
@@ -52,7 +52,7 @@ router.get('/approvevendor', checkAdmin, approveVendor)
 // Order Management
 // -------------
 // View all orders in system
-router.get('/getallorders', getAllOrders)
+router.get('/getallorders', checkAdmin, getAllOrders)
 
 // Analytics and Reports
 // ------------------

@@ -16,8 +16,8 @@ export const NearByProducts = () => {
         enabled: !!user
     });
 
-    const { data: allProducts, isLoading: allLoading } = useQuery({
-        queryKey: ["featurePrd"],
+    const { data: allProducts = [], isLoading: allLoading } = useQuery({
+        queryKey: ["products"],
         queryFn: getProducts,
         select: (res) => res?.data?.products || []
     });
@@ -25,25 +25,23 @@ export const NearByProducts = () => {
     if (prdLoading || allLoading) {
         return <FavoritesSkeleton />;
     }
-    let recommendedProduct = []
 
-    if (data?.success){
-        recommendedProduct = data?.recommendations
-    }
-
-    const productsToShow = (!user || (user && recommendedProduct && recommendedProduct?.length === 0))
+    const recommendedProduct = data?.success ? data?.recommendations || [] : [];
+    const productsToShow = (!user || recommendedProduct.length === 0)
         ? allProducts.slice(0, 10)
         : recommendedProduct;
 
+    const displayedProducts = [...productsToShow].reverse().slice(0, 5);
+
     return (
-        <div id="feature-products" className="bg-white mb-[30px] relative flex flex-col items-center">
+        <div id="nearby-products" className="bg-white mb-[30px] relative flex flex-col items-center">
             <div className="feature-products w-[1200px]">
                 <div className="flex justify-center text-[26.5px] mt-[10px] mb-[14px] font-[500]">
                     Products Nearby {userLocation}
                 </div>
                 <div className="w-full mt-8 flex gap-4 flex-wrap justify-center">
-                    {productsToShow?.reverse().slice(0,5).map((product, index) => (
-                        <ProductShow key={index} product={product} />
+                    {displayedProducts.map((product) => (
+                        <ProductShow key={product._id || product.productID} product={product} />
                     ))}
                 </div>
             </div>

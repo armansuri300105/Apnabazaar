@@ -1,8 +1,9 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Search, Filter, CheckCircle, Clock, Package, EyeIcon, Ban } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { getAllOrders } from "../../API/product";
 import OrderCard from "./orderDetail"
+import LoadingSpinner from "./LoadingSpinner";
 
 export default function Orders() {
   const [statusFilter, setStatusFilter] = useState("All");
@@ -11,39 +12,36 @@ export default function Orders() {
   const [selectedOrder, setSelectedOrder] = useState(null);
 
   const {data, isLoading} = useQuery({
-    queryKey: [`orders`],
+    queryKey: ["orders"],
     queryFn: getAllOrders,
     select: (res) => res?.data || null
   })
 
-  if (isLoading){
-    return (
-      <div className="flex justify-center items-center h-screen">
-        <div className="text-center">
-          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-gray-900 mx-auto mb-4"></div>
-          <p>Loading...</p>
-        </div>
-      </div>
-    );
-  }
-  const orders = data.orders
+  const orders = useMemo(() => data?.orders || [], [data?.orders]);
 
-  const stats = {
+  const stats = useMemo(() => ({
     total: orders.length,
     pending: orders.filter((o) => o.orderStatus === "Pending").length,
     processing: orders.filter((o) => o.orderStatus === "Processing").length,
     completed: orders.filter((o) => o.orderStatus === "Delivered").length,
     cancelled: orders.filter((o) => o.orderStatus === "Cancelled").length
-  };
+  }), [orders]);
 
-  const filteredOrders = orders.filter((o) => {
-    const matchesStatus = statusFilter === "All" || o.orderStatus === statusFilter;
-    const matchesSearch =
-      o._id.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      o.user?.name?.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      o.user?.email?.toLowerCase().includes(searchQuery.toLowerCase());
-    return matchesStatus && matchesSearch;
-  });
+  const filteredOrders = useMemo(() => {
+    const q = searchQuery.toLowerCase();
+    return orders.filter((o) => {
+      const matchesStatus = statusFilter === "All" || o.orderStatus === statusFilter;
+      const matchesSearch =
+        o._id?.toLowerCase().includes(q) ||
+        o.user?.name?.toLowerCase().includes(q) ||
+        o.user?.email?.toLowerCase().includes(q);
+      return matchesStatus && matchesSearch;
+    });
+  }, [orders, statusFilter, searchQuery]);
+
+  if (isLoading){
+    return <LoadingSpinner />;
+  }
 
   const onUpdateStatus = async (id, nextStatus) => {
     
@@ -149,12 +147,14 @@ export default function Orders() {
                 <td className="p-3">
                   <span
                     className={`px-2 py-1 rounded-full text-sm font-medium ${
-                      o?.orderStatus === "Completed"
+                      o?.orderStatus === "Delivered"
                         ? "bg-green-100 text-green-700"
                         : o?.orderStatus === "Pending"
                         ? "bg-yellow-100 text-yellow-700"
                         : o?.orderStatus === "Processing"
                         ? "bg-blue-100 text-blue-700"
+                        : o?.orderStatus === "Cancelled"
+                        ? "bg-red-100 text-red-700"
                         : "bg-purple-100 text-purple-700"
                     }`}
                   >
@@ -173,19 +173,21 @@ export default function Orders() {
       <div className="md:hidden space-y-3">
         {filteredOrders.map((o) => (
           <div
-            key={o.id}
+            key={o._id}
             className="border rounded-xl bg-white shadow p-3 space-y-1"
           >
             <div className="flex justify-between">
               <span className="font-semibold">{o._id}</span>
               <span
                 className={`px-2 py-1 rounded-full text-xs font-medium ${
-                  o?.orderStatus === "Completed"
+                  o?.orderStatus === "Delivered"
                     ? "bg-green-100 text-green-700"
                     : o?.orderStatus === "Pending"
                     ? "bg-yellow-100 text-yellow-700"
                     : o?.orderStatus === "Processing"
                     ? "bg-blue-100 text-blue-700"
+                    : o?.orderStatus === "Cancelled"
+                    ? "bg-red-100 text-red-700"
                     : "bg-purple-100 text-purple-700"
                 }`}
               >

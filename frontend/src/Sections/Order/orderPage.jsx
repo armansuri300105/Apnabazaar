@@ -13,9 +13,10 @@ const OrderPage = () => {
   const {orderId} = useParams();
 
   const {data: orderData, isLoading} = useQuery({
-      queryKey: ["orders"],
+      queryKey: ["customerOrder", orderId],
       queryFn: () => getOrder(orderId),
       select: (res) => (res?.data?.order) || [],
+      enabled: !!orderId,
   })
 
   if (isLoading){

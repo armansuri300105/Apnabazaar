@@ -1,19 +1,19 @@
-import { useEffect, useState } from "react";
+import { useContext, useState } from "react";
 import { FiMail, FiPhone, FiUser, FiLock } from "react-icons/fi";
-import { IoIosEye } from "react-icons/io";
-import { IoIosEyeOff } from "react-icons/io";
+import { IoIosEye, IoIosEyeOff } from "react-icons/io";
 import {NavLink, useNavigate} from "react-router-dom"
 import { googleLogin, signup } from "../../API/product";
 import {useGoogleLogin} from "@react-oauth/google"
 import LoginError from "./loginError";
+import { CartProductContext } from "../services/context";
 
-export default function SignupForm() {
+export default function SignupForm({ setCheckAuth }) {
     const [eye1, setEye1] = useState(false);
     const [eye2, setEye2] = useState(false);
-    const [showbtn, setShowbtn] = useState(false);
     const [check, setCheck] = useState(false);
     const [errorMessage, setErrorMessage] = useState("");
     const navigate = useNavigate();
+    const { refetchAuth } = useContext(CartProductContext);
     const [formData, setFormData] = useState({
     firstName: "",
     lastName: "",
@@ -30,13 +30,14 @@ export default function SignupForm() {
     return emailRegex.test(email);
   }
 
-  useEffect(() => {
-    if (formData.firstName==="" || formData.lastName==="" || formData.email==="" || formData.phone==="" || formData.password==="" || formData.confirmPassword===""){
-      setShowbtn(false);
-    } else {
-      setShowbtn(true);
-    }
-  },[formData])
+  const showbtn = Boolean(
+    formData.firstName &&
+    formData.lastName &&
+    formData.email &&
+    formData.phone &&
+    formData.password &&
+    formData.confirmPassword
+  );
 
   const Icon1 = eye1 ? IoIosEye : IoIosEyeOff;
   const Icon2 = eye2 ? IoIosEye : IoIosEyeOff;
@@ -56,7 +57,7 @@ export default function SignupForm() {
       console.log(error);
     }
   }
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
     if (!isValidEmail(formData.email)){
       setCheck(true);
@@ -66,7 +67,11 @@ export default function SignupForm() {
       return;
     }
     if (formData.firstName==="" || formData.lastName==="" || formData.email==="" || formData.phone==="" || formData.password==="" || formData.confirmPassword===""){
-      alert("don't use your extra brain, just fill the form and continue")
+      setErrorMessage("Please fill in all required fields.");
+      return;
+    }
+    if (formData.password !== formData.confirmPassword) {
+      setErrorMessage("Passwords do not match.");
       return;
     }
     const {email, phone, password, subscribe} = formData;
@@ -77,24 +82,30 @@ export default function SignupForm() {
       password,
       subscribe
     }
-    const res = sendUserData(sendData);
-    navigate('/login')
-    setFormData({
-      firstName: "",
-      lastName: "",
-      email: "",
-      phone: "",
-      password: "",
-      confirmPassword: "",
-      agree: false,
-      subscribe: true,
-    })
+    const res = await sendUserData(sendData);
+    if (res?.data?.success) {
+      navigate('/signin');
+      setFormData({
+        firstName: "",
+        lastName: "",
+        email: "",
+        phone: "",
+        password: "",
+        confirmPassword: "",
+        agree: false,
+        subscribe: true,
+      });
+    } else {
+      setErrorMessage(res?.data?.message || "Signup failed. Please try again.");
+    }
   };
   const responseGoogle = async (authResult) => {
     try {
       if (authResult['code']){
         const res = await googleLogin(authResult['code']);
         if (res?.data?.success){
+          setCheckAuth?.(true);
+          await refetchAuth?.();
           return navigate("/");
         }
         setErrorMessage("Login Error From google")
@@ -217,7 +228,7 @@ export default function SignupForm() {
 
           {/* Social Buttons */}
           <div className="flex gap-3">
-            <button onClick={handleGoogleLogin} className="flex-1 flex items-center justify-center text-[14px] gap-2 border rounded-md h-[30px] hover:bg-gray-50">
+            <button type="button" onClick={handleGoogleLogin} className="flex-1 flex items-center justify-center text-[14px] gap-2 border rounded-md h-[30px] hover:bg-gray-50">
               <img src="https://www.svgrepo.com/show/355037/google.svg" alt="Google" className="w-5 h-5"/>
               Google
             </button>

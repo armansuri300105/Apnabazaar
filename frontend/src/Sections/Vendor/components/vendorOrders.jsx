@@ -13,7 +13,7 @@ const VendorOrders = () => {
   const [selectedOrder, setSelectedOrder] = useState(null);
 
   const {data, isLoading, refetch} = useQuery({
-    queryKey: [`orders`],
+    queryKey: ["vendorOrders"],
     queryFn: getVendorOrders,
     select: (res) => res?.data || null
   })
@@ -179,7 +179,7 @@ const VendorOrders = () => {
 
       {/* Mobile Card List */}
       <div className="md:hidden space-y-3">
-        {filteredOrders.reverse().map((o) => (
+        {[...filteredOrders].reverse().map((o) => (
           <div
             key={o._id}
             className="border rounded-xl bg-white shadow p-3 space-y-1"

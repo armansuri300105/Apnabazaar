@@ -9,9 +9,10 @@ export default function TrackOrder() {
     const {orderId} = useParams();
     const navigate = useNavigate();
     const {data, isLoading, refetch} = useQuery({
-        queryKey: ["order"],
+        queryKey: ["trackOrder", orderId],
         queryFn: () => getOrderById(orderId),
-        select: (res) => res?.data || null
+        select: (res) => res?.data || null,
+        enabled: !!orderId
     })
 
     if (isLoading){
@@ -53,7 +54,7 @@ export default function TrackOrder() {
         {/* Back to Orders */}
         <button onClick={() => navigate(-1)} className="text-sm text-gray-600 hover:underline">← Back to Orders</button>
 
-        {order.orderStatus === "Cancelled" ? 
+        {order?.orderStatus === "Cancelled" ? 
           <div className="text-red-500 text-xl font-bold">
             Cancelled
           </div> : ""
@@ -170,7 +171,7 @@ export default function TrackOrder() {
             })}
           </div>
         </div>
-        {order.orderStatus=== "Cancelled" ? "" : <CancelForm orderId={orderId} refetch={refetch}/>}
+        {order?.orderStatus=== "Cancelled" ? "" : <CancelForm orderId={orderId} refetch={refetch}/>}
       </div>
     </div>
   );

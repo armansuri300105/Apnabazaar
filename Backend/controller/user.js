@@ -11,42 +11,55 @@ import { sendCancelledOrderMail, sendCustomerQueryMail, sendVendorApplicationMai
 import PRODUCT from "../models/product.js";                        // Product database model
 import ORDER from "../models/order.js"                            // Order database model
 import jwt from "jsonwebtoken";                                   // For creating secure tokens
+import crypto from "crypto";
+
+const SAFE_USER_SELECT = "-password -history -verificationToken -verificationTokenExpiry";
+const VERIFICATION_TTL_MS = 15 * 60 * 1000;
+
+const recomputeAverageRating = (reviews = []) => {
+  if (!reviews.length) return 0;
+  const total = reviews.reduce((sum, r) => sum + (Number(r.rating) || 0), 0);
+  return parseFloat((total / reviews.length).toFixed(2));
+};
 
 // Handle new user registration
 export const signup = async (req,res) => {
   try {
     // Get user information from the registration form
     const {name, email, phone, password} = req.body;
+    if (!name || !email || !phone || !password || password.length < 8) {
+      return res.status(400).json({success: false, message: "Name, email, phone and password (min 8 chars) are required"});
+    }
     
     // Check if email is already registered
-    const user = await USER.findOne({email});
-    if (user){
+    const existing = await USER.findOne({email});
+    if (existing){
         return res.json({success: false, message: "This Email already registered"})
     }
 
     // Secure the password and create verification token
     const saltround = 11;
-    const hashedpass = await bcrypt.hash(password, saltround);  // Encrypt password
-    const verificationToken =  Math.floor(100000 + Math.random() * 900000)  // Create 6-digit verification code
-    const verificationTokenExpiry = Date.now() + 15*60*60*1000  // Token expires in 15 hours
+    const hashedpass = await bcrypt.hash(password, saltround);
+    const verificationToken = crypto.randomInt(100000, 1000000);
+    const verificationTokenExpiry = Date.now() + VERIFICATION_TTL_MS;
     
-    // Create login token and set in browser cookies
-    const token = setuserandcookies(res, {name, email})
-    
-    // Create new user account in database
-    await USER.create({
+    // Create new user account in database first
+    const newUser = await USER.create({
         name,
         email,
         phone,
         password: hashedpass,
         verificationToken,
         verificationTokenExpiry,
-        authProvider: "local"  // Shows this is a regular signup (not Google)
+        authProvider: "local"
     })
+
+    // Create login token and set in browser cookies
+    const token = setuserandcookies(res, newUser);
     
     // Send verification email to user
     await sendVerificationMail(email, verificationToken);
-    return res.json({success: true, message: "user registered successfully", user: {name, email, phone}, token});
+    return res.json({success: true, message: "user registered successfully", user: {name: newUser.name, email: newUser.email, phone: newUser.phone}, token});
   } catch (error) {
     return res.status(500).json({success: false, message: error.message})
   }
@@ -55,11 +68,9 @@ export const signup = async (req,res) => {
 // Send or resend email verification code
 export const sendVerification = async (req,res) => {
   try {
-    // Get current user's ID from their login session
     const user_id = req?.user?._id
     const user = await USER.findById(user_id);
     
-    // Check if user exists and needs verification
     if (!user){
         return res.status(404).json({success:false, message: "User Not Found"})
     }
@@ -67,9 +78,8 @@ export const sendVerification = async (req,res) => {
       return res.json({success: false, message: "Already verified"})
     }
     
-    // Generate new verification code
-    const verificationToken =  Math.floor(100000 + Math.random() * 900000)
-    const verificationTokenExpiry = Date.now() + 15*60*60*1000
+    const verificationToken = crypto.randomInt(100000, 1000000);
+    const verificationTokenExpiry = Date.now() + VERIFICATION_TTL_MS;
     user.verificationToken = verificationToken
     user.verificationTokenExpiry = verificationTokenExpiry
     const email = user?.email
@@ -78,7 +88,7 @@ export const sendVerification = async (req,res) => {
 
     res.status(200).json({success: true, message: `Verification code send to ${email}`})
   } catch (error) {
-    
+    return res.status(500).json({success: false, message: error.message})
   }
 }
 
@@ -90,9 +100,11 @@ export const login = async (req,res) => {
         if (!user){
             return res.json({success: false, message: "user not registered"});
         }
+        if (!user.password){
+            return res.json({success: false, message: "Please sign in with Google for this account"});
+        }
 
-        const UserPassword = user.password;
-        const isMatch = await bcrypt.compare(password, UserPassword);
+        const isMatch = await bcrypt.compare(password, user.password);
         if (!isMatch){
             return res.json({success: false, message: "incorrect possword"});
         } else {
@@ -101,12 +113,16 @@ export const login = async (req,res) => {
             return res.json({success: true, message: "user login successfully", token});
         }
     } catch (error) {
-        res.json({error: error});
+        return res.status(500).json({success: false, message: error.message});
     }
 }
 
 export const verifyEmail = async (req,res) => {
+  try {
     const {Token} = req.query
+    if (!Token) {
+      return res.status(400).json({ success: false, message: "Verification token is required" });
+    }
     const user = await USER.findOne({verificationToken: Token});
     if (!user){
         return res.status(404).json({ success: false, message: "Invalid or expired verification link" })
@@ -121,6 +137,9 @@ export const verifyEmail = async (req,res) => {
     );
 
     return res.status(200).json({ success: true, message: "User verified successfully" });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
+  }
 }
 
 export const generateResetLink = async (req, res) => {
@@ -182,10 +201,10 @@ export const resetPassword = async (req, res) => {
 
 export const verify = (req,res) => {
     const {token} = req.body;
-    if (!token) return null;
+    if (!token) return res.status(400).json({success: false, message: "Token is required"});
     const user = getuser(token);
-    if (!user) return null;
-    return res.json({message: "user is verified",user})
+    if (!user) return res.status(401).json({success: false, message: "Invalid or expired token"});
+    return res.json({success: true, message: "user is verified", user})
 }
 
 export const googleLogin = async (req,res) => {
@@ -225,7 +244,7 @@ export const authCheck = async (req,res) => {
             return res.send({isAuthenticate: false, message: "UnAutharized Access"})
         }
         const email = decodeUser?.email
-        const user = await USER.findOne({email}).select("-history");
+        const user = await USER.findOne({email}).select(SAFE_USER_SELECT).lean();
         if (!user){
             return res.send({isAuthenticate: false, message: "UnAutharized Access"})
         }
@@ -279,13 +298,13 @@ export const logout = (req,res) => {
 
 export const getWishlist = async (req,res) => {
     try {
-        const data = await USER.findById(req.user._id).populate({
+        const data = await USER.findById(req.user._id).select("wishlist").populate({
         path: "wishlist",
         match: { isActive: true },
-      })
+      }).lean();
         return res.status(200).json({success: true, data})
     } catch (error) {
-        res.status(500).json({ message: err.message , success: false});
+        res.status(500).json({ message: error.message , success: false});
     }
 }
 
@@ -299,12 +318,12 @@ export const updateUser = async (req, res) => {
     }
 
     const emailChanged = formData.email && formData.email !== user.email;
+    const fullName = [formData.firstName, formData.lastName].filter(Boolean).join(" ").trim();
 
-    const data = {
-      name: `${formData.firstName} ${formData.lastName}`,
-      email: formData.email,
-      phone: formData.phone,
-    };
+    const data = {};
+    if (fullName) data.name = fullName;
+    if (formData.email) data.email = formData.email;
+    if (formData.phone !== undefined) data.phone = formData.phone;
 
     if (emailChanged) {
       data.isVerified = false;
@@ -314,7 +333,11 @@ export const updateUser = async (req, res) => {
       req.user._id,
       { $set: data },
       { new: true, runValidators: true }
-    );
+    ).select(SAFE_USER_SELECT);
+
+    if (emailChanged && updatedUser) {
+      setuserandcookies(res, updatedUser);
+    }
 
     res
       .status(200)
@@ -371,14 +394,9 @@ export const addVendor = async (req, res) => {
 
 export const interection = async (req, res) => {
   const data = req.body;
+  const userId = req.user?._id;
 
   try {
-    const user = await USER.findById(data?.user);
-    if (!user) {
-      return res.status(404).json({ success: false, message: "User Not Found" });
-    }
-
-
     const userHistory = (data?.products || [])
       .filter(p => p?.product && Object.keys(p.product).length > 0)
       .map(p => {
@@ -401,8 +419,15 @@ export const interection = async (req, res) => {
       });
     }
 
-    user.history = [...user.history, ...userHistory];
-    await user.save();
+    // Cap stored interaction history to most recent 500 entries to prevent unbounded document growth
+    const updated = await USER.findByIdAndUpdate(
+      userId,
+      { $push: { history: { $each: userHistory, $slice: -500 } } },
+      { new: false }
+    );
+    if (!updated) {
+      return res.status(404).json({ success: false, message: "User Not Found" });
+    }
 
     res.status(200).json({
       success: true,
@@ -421,20 +446,15 @@ export const addRatingReview = async (req,res) => {
       if (!product){
           return res.status(404).json({success: false, message: "Product not found"})
       }
-      product.reviews = [...product.reviews, {
-          user: reviewData.user,
-          username: reviewData.name,
+      product.reviews.push({
+          user: req.user._id,
+          username: req.user.name || reviewData.name,
           rating: reviewData.rating,
           comment: reviewData.review,
-          createdAt: reviewData.date
-      }]
-      let avgrating = 0 
-      product.reviews.map((review) => (
-          avgrating += review.rating
-      ))
-      avgrating = avgrating/(product.ratings.count + 1)
-      product.ratings.count += 1
-      product.ratings.average = avgrating
+          createdAt: reviewData.date || new Date()
+      });
+      product.ratings.count = product.reviews.length;
+      product.ratings.average = recomputeAverageRating(product.reviews);
       await product.save()
       return res.status(200).json({ success: true, message: "Review added successfully"})
     } catch (error) {
@@ -445,14 +465,15 @@ export const addRatingReview = async (req,res) => {
 export const editReview = async (req, res) => {
   try {
     const data = req.body
-    const { productID, user, rating, review } = data
+    const { productID, rating, review } = data
+    const userId = req.user._id.toString();
 
     const product = await PRODUCT.findById(productID)
     if (!product) {
       return res.status(404).json({ success: false, message: "Product not found" })
     }
 
-    const reviewIndex = product.reviews.findIndex(r => r.user.toString() === user)
+    const reviewIndex = product.reviews.findIndex(r => r.user?.toString() === userId)
 
     if (reviewIndex === -1) {
       return res.status(404).json({ success: false, message: "Review not found for this user" })
@@ -462,12 +483,8 @@ export const editReview = async (req, res) => {
     product.reviews[reviewIndex].comment = review
     product.reviews[reviewIndex].createdAt = new Date()
 
-    let avgrating = 0 
-    product.reviews.map((review) => (
-        avgrating += review.rating
-    ))
-    avgrating = avgrating/(product.ratings.count)
-    product.ratings.average = avgrating
+    product.ratings.count = product.reviews.length
+    product.ratings.average = recomputeAverageRating(product.reviews)
 
     await product.save()
 
@@ -493,25 +510,16 @@ export const deleteReview = async (req, res) => {
 
     // Filter out the user's review
     const updatedReviews = product.reviews.filter(
-      (r) => r.user.toString() !== userID.toString()
+      (r) => r.user?.toString() !== userID.toString()
     )
 
-    // If no change, review not found
     if (updatedReviews.length === product.reviews.length) {
       return res.status(404).json({ success: false, message: "Review not found" })
     }
 
     product.reviews = updatedReviews
-
-    await product.save()
-    
-    let avgrating = 0
-    product.reviews.map((review) => (
-        avgrating += review.rating
-    ))
-    avgrating = avgrating/(product.ratings.count + 1)
-    product.ratings.count -= 1
-    product.ratings.average = avgrating
+    product.ratings.count = updatedReviews.length
+    product.ratings.average = recomputeAverageRating(updatedReviews)
 
     await product.save()
 
@@ -535,7 +543,6 @@ export const chat = async (req, res) => {
     }
 
     const lowerInput = input.toLowerCase();
-    const user = await USER.findById(user_id).populate("orders");
 
     switch (lowerInput) {
       case "order related":
@@ -560,7 +567,8 @@ export const chat = async (req, res) => {
         });
 
       case "recent order": {
-        if (!user || user.orders.length === 0)
+        const user = await USER.findById(user_id).select("orders").populate({ path: "orders", select: "orderId orderStatus" }).lean();
+        if (!user || !user.orders?.length)
           return res.json({
             success: true,
             message: "You have no recent orders 😔",
@@ -576,6 +584,7 @@ export const chat = async (req, res) => {
       }
 
       case "all orders": {
+        const user = await USER.findById(user_id).select("orders").lean();
         if (!user)
           return res.json({
             success: true,
@@ -592,19 +601,11 @@ export const chat = async (req, res) => {
       }
 
       case "track order": {
-        if (!user || user.orders.length === 0)
-          return res.json({
-            success: true,
-            message: "No orders found to track 😅",
-            options: ["Back"],
-          });
-
-        const latestOrder = await ORDER.findById(user.orders[user.orders.length - 1]);
-
+        const latestOrder = await ORDER.findOne({ user: user_id }).sort({ createdAt: -1 }).select("orderId orderStatus createdAt").lean();
         if (!latestOrder)
           return res.json({
             success: true,
-            message: "Sorry, we couldn't find your latest order details.",
+            message: "No orders found to track 😅",
             options: ["Back"],
           });
 
@@ -680,10 +681,12 @@ export const cancelOrder = async (req,res) => {
   try {
     const user_id = req.user._id
     const {orderId, reason, note} = req.body
-    console.log(orderId)
     const order = await ORDER.findOne({orderId})
     if (!order){
       return res.status(404).json({success: false, message: "Order not found!"})
+    }
+    if (order.user?.toString() !== user_id.toString()) {
+      return res.status(403).json({success: false, message: "Unauthorized to cancel this order"})
     }
 
     if (["Delivered", "Cancelled"].includes(order.orderStatus)) {
@@ -698,9 +701,11 @@ export const cancelOrder = async (req,res) => {
     }
     await order.save()
     const user = await USER.findById(user_id)
-    user.totalSpent -= order.totalAmount
-    await user.save()
-    await sendCancelledOrderMail(user.email, user.name, order.orderId, reason, "Completed")
+    if (user) {
+      user.totalSpent = Math.max(0, (user.totalSpent || 0) - (order.totalAmount || 0))
+      await user.save()
+      await sendCancelledOrderMail(user.email, user.name, order.orderId, reason, "Completed")
+    }
     return res.status(200).json({success: true, message: "order cancelled successfully!"})
   } catch (error) {
     return res.status(500).json({success: false, message: error.message})

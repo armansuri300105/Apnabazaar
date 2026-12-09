@@ -1,14 +1,14 @@
 export default function Itemsordered({orderData}) {
-  const getSubtotal = (items) => {
+  const getSubtotal = (items = []) => {
     let subtotal = 0;
-    for (let i=0;i<items?.length;i++){
-      subtotal += items[i]?.price
+    for (let i = 0; i < items.length; i++) {
+      subtotal += (Number(items[i]?.price) || 0) * (Number(items[i]?.quantity) || 1);
     }
-    return subtotal; 
+    return subtotal;
   }
   const delivery = (method, subtotal) => {
     if (method === "Express") return 60;
-    return subtotal > 499 ? 0 : 40;
+    return subtotal >= 499 ? 0 : 40;
   }
 
   const subtotal = getSubtotal(orderData?.items);

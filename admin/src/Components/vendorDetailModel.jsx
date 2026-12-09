@@ -1,13 +1,14 @@
 import { X, Mail, Phone, MapPin, Package, Star, IndianRupee, Calendar, FileText } from "lucide-react";
 import { approveVendor } from "../../API/product";
 
-export default function VendorDetailsModal({ vendor, isOpen, onClose }) {
+export default function VendorDetailsModal({ vendor, isOpen, onClose, refetch }) {
   if (!isOpen || !vendor) return null;
     const handleApprove = async () => {
         try {
             const res = await approveVendor(vendor._id)
             if (res.data.success){
                 alert("Vendor is Now Approved")
+                refetch?.();
                 onClose();
             }
             else alert("Something went wrong")

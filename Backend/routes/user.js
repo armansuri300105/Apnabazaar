@@ -22,7 +22,7 @@ import {
     // Order management
     cancelOrder
 } from "../controller/user.js";
-import { auth } from "../services/auth.js";              // Authentication middleware
+import { auth, checkAdmin } from "../services/auth.js";              // Authentication middleware
 import { calculateTotalSpent } from "../controller/admin.js";  // User spending analytics
 
 // Create router for user-related URLs
@@ -77,6 +77,6 @@ router.post('/sendmail', auth, sendMail);             // Send email to support
 // Order Management
 // --------------
 router.post('/cancelorder', auth, cancelOrder)         // Cancel an order
-router.get('/calculateTotalSpent', calculateTotalSpent) // Get user spending stats
+router.get('/calculateTotalSpent', checkAdmin, calculateTotalSpent) // Get user spending stats
 
 export default router

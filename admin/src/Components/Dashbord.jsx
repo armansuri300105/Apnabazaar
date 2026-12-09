@@ -1,10 +1,21 @@
-import { useContext, useState } from "react";
+import { useContext } from "react";
 import { LineChart, Line, CartesianGrid, XAxis, YAxis, Tooltip, Legend, ResponsiveContainer, PieChart, Pie, Cell, BarChart, Bar } from "recharts";
 import { CartProductContext } from "../services/context";
 import { useNavigate } from "react-router-dom";
 import { dashboardDetail, getLast7DaysOrders, getOrdersByCategory, getSalesByVendors, logout } from "../../API/product";
-import {useQuery} from "@tanstack/react-query"
+import { useQuery } from "@tanstack/react-query";
 import NotificationPanel from "./notificationPannel";
+
+const CHART_COLORS = [
+  "#4F46E5",
+  "#10B981",
+  "#F59E0B",
+  "#EF4444",
+  "#8B5CF6",
+  "#06B6D4",
+  "#EC4899",
+  "#84CC16",
+];
 
 export default function Dashboard() {
   const navigate = useNavigate();
@@ -33,20 +44,8 @@ export default function Dashboard() {
     queryFn: dashboardDetail,
     select: (res) => res?.data || null
   })
-  let salesCategory = [];
-  if (sales?.success){
-    salesCategory = sales?.data
-  }
-
-  let vendorSales = [];
-  if (sales?.success){
-    vendorSales = vendor?.data
-  }
-  
-  const COLORS = Array.from(
-    { length: salesCategory.length },
-    () => `#${Math.floor(Math.random() * 16777215).toString(16).padStart(6, "0")}`
-  );
+  const salesCategory = sales?.success ? sales?.data || [] : [];
+  const vendorSales = vendor?.success ? vendor?.data || [] : [];
 
   const handleLogout = async () => {
     try {
@@ -116,7 +115,7 @@ export default function Dashboard() {
             <PieChart>
               <Pie data={salesCategory} dataKey="value" nameKey="name" cx="50%" cy="50%" outerRadius={80} label>
                 {salesCategory.map((entry, index) => (
-                  <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
+                  <Cell key={entry.name || `cell-${index}`} fill={CHART_COLORS[index % CHART_COLORS.length]} />
                 ))}
               </Pie>
               <Tooltip />

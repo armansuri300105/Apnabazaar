@@ -3,6 +3,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import { Send, MessageCircle } from "lucide-react";
 import { sendInputToBot } from "../../../API/api";
 import AIChat from "./AIChat"; // 👈 import the AI chat component
+import { renderSafeMarkdown } from "../../services/safeMarkdown";
 
 const ChatBot = () => {
   const [open, setOpen] = useState(false);
@@ -110,7 +111,7 @@ const ChatBot = () => {
                         : "bg-gray-100 text-gray-800"
                     }`}
                     dangerouslySetInnerHTML={{
-                      __html: msg.text.replace(/\n/g, "<br>"),
+                      __html: renderSafeMarkdown(msg.text),
                     }}
                   />
                 </div>

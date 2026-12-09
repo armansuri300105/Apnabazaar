@@ -55,7 +55,6 @@ export default function SigninForm() {
   }
   const handleSubmit = async (e) => {
     e.preventDefault();
-    setLoading(true);
     if (!isValidEmail(formData.email)){
       setCheck(true);
       setTimeout(() => {
@@ -64,9 +63,10 @@ export default function SigninForm() {
       return;
     }
     if (formData.email==="" || formData.password===""){
-      alert("don't use your extra brain, just fill the form and continue")
+      alert("Please fill in both email and password")
       return;
     }
+    setLoading(true);
     const res = await sendData(formData);
     refetch()
     if (res?.data?.success){
@@ -158,7 +158,7 @@ export default function SigninForm() {
 
           {/* Social Buttons */}
           <div className="flex gap-3">
-            <button onClick={handleGoogleLogin} className="flex-1 flex items-center justify-center gap-2 border rounded-md h-[30px] hover:bg-gray-50">
+            <button type="button" onClick={handleGoogleLogin} className="flex-1 flex items-center justify-center gap-2 border rounded-md h-[30px] hover:bg-gray-50">
               <img src="https://www.svgrepo.com/show/355037/google.svg" alt="Google" className="w-5 h-5"/>
               Google
             </button>

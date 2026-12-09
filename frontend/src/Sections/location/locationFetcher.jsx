@@ -1,16 +1,17 @@
-import { LocateIcon } from "lucide-react";
 import { useState, useEffect, useContext } from "react";
 import { CiLocationOn } from "react-icons/ci";
 import { CartProductContext } from "../../services/context";
 
-const LocationFetcher = () => {
-  const [location, setLocation] = useState({ lat: null, lon: null });
-  const [city, setCity] = useState(null);
-  const [permission, setPermission] = useState("prompt"); // prompt | granted | denied
-  const [error, setError] = useState("");
-  const {setUserLocation} = useContext(CartProductContext)
+const SESSION_CITY_KEY = "apnabazaar_user_city";
 
-  // ---- Reverse Geocoding ----
+const LocationFetcher = () => {
+  const [city, setCity] = useState(() => sessionStorage.getItem(SESSION_CITY_KEY) || null);
+  const [permission, setPermission] = useState(() =>
+    sessionStorage.getItem(SESSION_CITY_KEY) ? "granted" : "prompt"
+  );
+  const [error, setError] = useState("");
+  const { setUserLocation } = useContext(CartProductContext);
+
   const reverseGeocode = async (lat, lon) => {
     try {
       const res = await fetch(
@@ -23,55 +24,57 @@ const LocationFetcher = () => {
     }
   };
 
-  // ---- Request User Location ----
-  const getLocation = () => {
+  useEffect(() => {
+    const cachedCity = sessionStorage.getItem(SESSION_CITY_KEY);
+    if (cachedCity) {
+      setUserLocation(cachedCity);
+      return;
+    }
+
     if (!navigator.geolocation) {
       setError("Geolocation not supported by your browser.");
       setPermission("denied");
       return;
     }
 
+    let cancelled = false;
     navigator.geolocation.getCurrentPosition(
       async (pos) => {
-        const coords = {
-          lat: pos.coords.latitude,
-          lon: pos.coords.longitude,
-        };
-
-        setLocation(coords);
+        if (cancelled) return;
         setPermission("granted");
-
-        // Reverse Geocode
-        const detectedCity = await reverseGeocode(coords.lat, coords.lon);
-        setCity(detectedCity);
-        setUserLocation(detectedCity)
+        const detectedCity = await reverseGeocode(pos.coords.latitude, pos.coords.longitude);
+        if (cancelled) return;
+        if (detectedCity) {
+          sessionStorage.setItem(SESSION_CITY_KEY, detectedCity);
+          setCity(detectedCity);
+          setUserLocation(detectedCity);
+        }
       },
       (err) => {
+        if (cancelled) return;
         setError(err.message);
         setPermission("denied");
       }
     );
-  };
 
-  // ---- Auto-fetch on mount ----
-  useEffect(() => {
-    getLocation();
-  }, []);
+    return () => {
+      cancelled = true;
+    };
+  }, [setUserLocation]);
 
   return (
     <div>
-      {/* Permission Message */}
-      {permission === "denied" && (
-        <div></div>
-      )}
-
-      {/* City Display */}
+      {permission === "denied" && <div />}
       {city ? (
-        <p className="flex gap-[3px] items-center"><CiLocationOn/><strong className="text-blue-600">{city}</strong></p>
+        <p className="flex gap-[3px] items-center">
+          <CiLocationOn />
+          <strong className="text-blue-600">{city}</strong>
+        </p>
       ) : permission !== "denied" ? (
         <p>Requesting location...</p>
-      ) : <div></div>}
-
+      ) : (
+        <div />
+      )}
       {error && <p style={{ color: "red" }}>{error}</p>}
     </div>
   );

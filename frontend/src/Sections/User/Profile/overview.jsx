@@ -9,7 +9,7 @@ const Overview = ({user}) => {
     const navigate = useNavigate()
 
     const {data: orders, isLoading} = useQuery({
-        queryKey: ["orders"],
+        queryKey: ["customerOrders"],
         queryFn: getOrders,
         select: (res) => (res?.data?.orders) || []
     })

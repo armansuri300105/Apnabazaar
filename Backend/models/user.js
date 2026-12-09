@@ -91,6 +91,9 @@ const userSchema = new mongoose.Schema(
   { timestamps: true }
 );
 
+userSchema.index({ role: 1 });
+userSchema.index({ verificationToken: 1 }, { sparse: true });
+
 const USER = mongoose.model("User", userSchema);
 
 export default USER;

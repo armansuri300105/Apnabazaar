@@ -3,42 +3,62 @@
 // Import the product database structure
 import PRODUCT from "../models/product.js";
 
+const escapeRegex = (str = "") => str.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
 // Get all products in a specific category
 export const getproduct = async (req, res) => {
-    const {cat} = req.query;  // Get category from the request
-    const products = await PRODUCT.find({category:cat});  // Find all products in that category
-    if (products.length==0) return res.json({message: `Products not found with category ${cat}`})  // If no products found
-    return res.json({success: true, message: `Products with category ${cat}`,items: products.length, products})  // Return found products
+  try {
+    const { cat } = req.query;  // Get category from the request
+    const products = await PRODUCT.find({ category: cat, isActive: true }).lean();
+    if (products.length === 0) {
+      return res.json({ message: `Products not found with category ${cat}`, products: [] });
+    }
+    return res.json({ success: true, message: `Products with category ${cat}`, items: products.length, products });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
+  }
 }
 
 // Get all active products in the store
-export const getallproducts = async (req,res) => {
+export const getallproducts = async (req, res) => {
+  try {
     // Find all products that are active (available for sale)
-    const products = await PRODUCT.find({isActive: true}).lean();
-    if (products.length==0) return res.json({message: `Products not found`})
-    
-    // Format each product to have a consistent structure
-    const formattedProducts = products.map(p => {
-        const {...rest} = p;
-        return {
-          productID: p._id,  // Rename _id to productID for clarity
-          ...rest
-        }
-    });
-    return res.json({success: true, message: `All Products`,items: products.length, products: formattedProducts})
+    const products = await PRODUCT.find({ isActive: true }).lean();
+    if (products.length === 0) return res.json({ message: `Products not found`, products: [] });
+
+    const formattedProducts = products.map((p) => ({
+      productID: p._id,
+      ...p,
+    }));
+    return res.json({ success: true, message: `All Products`, items: products.length, products: formattedProducts });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
+  }
 }
 
 // Get detailed information about a specific product
 export const getproductsbyid = async (req, res) => {
-    const {id} = req.query;  // Get product ID from the request
-    // Find product and include vendor (seller) information
-    const product = await PRODUCT.findOne({_id: id}).lean().populate("vendor");
-    const {...rest} = product
-    const formattedProduct = {
-        productID: product._id,
-        ...rest
+  try {
+    const { id } = req.query;  // Get product ID from the request
+    if (!id) return res.status(400).json({ success: false, message: "Product id is required" });
+
+    // Find product and include safe vendor (seller) information only
+    const product = await PRODUCT.findOne({ _id: id })
+      .populate("vendor", "name email vendor.companyName vendor.address vendor.status")
+      .lean();
+
+    if (!product) {
+      return res.status(404).json({ success: false, message: "Product not found" });
     }
-    res.json({success: true, product: formattedProduct})
+
+    const formattedProduct = {
+      productID: product._id,
+      ...product,
+    };
+    return res.json({ success: true, product: formattedProduct });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
+  }
 }
 
 // Search for products by name
@@ -47,10 +67,11 @@ export const searchProduct = async (req, res) => {
     const { name } = req.query;  // Get search term from request
     let products = [];
 
-    if (name) {
+    if (name && name.trim()) {
+      const safePattern = escapeRegex(name.trim());
       // Find products whose names match the search term (case insensitive)
       const matchedProducts = await PRODUCT.find({
-        name: { $regex: name, $options: "i" },
+        name: { $regex: safePattern, $options: "i" },
         isActive: true  // Only show active products
       }).lean();
 
@@ -63,9 +84,8 @@ export const searchProduct = async (req, res) => {
         }).lean();
 
         const allProductsMap = new Map();
-        [...matchedProducts, ...categoryProducts].forEach(p => {
-          allProductsMap.set(p._id.toString(), p);
-        });
+        for (const p of matchedProducts) allProductsMap.set(p._id.toString(), p);
+        for (const p of categoryProducts) allProductsMap.set(p._id.toString(), p);
 
         products = Array.from(allProductsMap.values());
       }
@@ -87,25 +107,24 @@ export const searchProduct = async (req, res) => {
 
 export const getCategories = async (req, res) => {
   try {
-    const products = await PRODUCT.find({isActive: true});
-
-    const categories = [];
-
-    for (const product of products) {
-      const existingCategory = categories.find(
-        (c) => c.Categoryname === product.category
-      );
-
-      if (existingCategory) {
-        existingCategory.no_of_items += 1;
-      } else {
-        categories.push({
-          Categoryname: product.category,
+    const categories = await PRODUCT.aggregate([
+      { $match: { isActive: true } },
+      {
+        $group: {
+          _id: "$category",
+          no_of_items: { $sum: 1 },
+          img_link: { $first: { $arrayElemAt: ["$images", 0] } },
+        },
+      },
+      {
+        $project: {
+          _id: 0,
+          Categoryname: "$_id",
           no_of_items: 1,
-          img_link: product.images?.[0] || "",
-        });
-      }
-    }
+          img_link: { $ifNull: ["$img_link", ""] },
+        },
+      },
+    ]);
 
     return res.status(200).json({ success: true, categories });
   } catch (error) {

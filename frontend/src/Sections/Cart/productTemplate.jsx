@@ -4,69 +4,58 @@ import { CartProductContext } from "../../services/context"
 import { useQuery } from "@tanstack/react-query"
 import { getProductsById } from "../../../API/api"
 import Loading from "../Loading/loading"
+import { optimizeImage } from "../../services/optimizeImage"
 
 export const ProductTemplate = ({item}) => {
-    const {cartItems, setCartItems} = useContext(CartProductContext)
+    const { setCartItems } = useContext(CartProductContext)
 
     // Fetch real-time product data
-    const {data, isLoading} = useQuery({
+    const { data, isLoading, isError } = useQuery({
         queryKey: ["item", item?.productID],
         queryFn: () => getProductsById(item?.productID),
         select: (res) => res?.data,
-        // Keep the item data in the cache even if the query is inactive
-        staleTime: 5 * 60 * 1000, 
+        staleTime: 5 * 60 * 1000,
     })
 
-    // --- Stock and Data Derivation ---
-    // Use the fetched stock if available, otherwise assume the stock in the cart item (stale) or default to 0.
-    // NOTE: We only use the fetched data's stock for validation. The initial render must be robust.
     const fetchedProduct = data?.product;
-    const realMaxStock = fetchedProduct?.stock !== undefined ? fetchedProduct.stock : 0;
+    const realMaxStock = fetchedProduct?.stock !== undefined ? fetchedProduct.stock : (item?.stock ?? 0);
     
     // --- Data Integrity and Cart Cleanup Logic ---
     useEffect(() => {
-        // 1. Skip cleanup logic if data is still loading
-        if (isLoading) {
-            return; 
+        // Skip cleanup logic if still loading, failed to fetch, or product payload absent
+        if (isLoading || isError || !fetchedProduct) {
+            return;
         }
 
-        // --- Execute Cleanup AFTER loading is complete ---
-
-        // 2. If the product is truly out of stock, remove it.
         if (realMaxStock <= 0) {
             onDelete(item);
             return;
         }
 
-        // 3. If cart quantity exceeds real stock, correct it.
         if (item.quantity > realMaxStock) {
-            updateQuantity(item.productID, realMaxStock, true); // Silent update
+            updateQuantity(item.productID, realMaxStock, true);
             alert(`Your cart quantity for ${item.name} was reduced to the maximum available stock (${realMaxStock}).`);
         }
         
-        // 4. Update other stale data (price, name, image) if they changed
         if (
-            fetchedProduct && 
-            (fetchedProduct.price !== item.price || 
-             fetchedProduct.name !== item.name || 
-             fetchedProduct.stock !== item.stock)
+            fetchedProduct.price !== item.price ||
+            fetchedProduct.name !== item.name ||
+            fetchedProduct.stock !== item.stock
         ) {
-             setCartItems(prevCart =>
+            setCartItems(prevCart =>
                 prevCart.map(p =>
                     p.productID === item.productID
-                        ? { 
-                            ...p, 
-                            price: fetchedProduct.price, 
-                            name: fetchedProduct.name, 
-                            // Important: Update the stock in the cart state for future reference
-                            stock: fetchedProduct.stock 
+                        ? {
+                            ...p,
+                            price: fetchedProduct.price,
+                            name: fetchedProduct.name,
+                            stock: fetchedProduct.stock
                           }
                         : p
                 )
             );
         }
-    // Dependency Array: Trigger only when loading finishes or when stock/quantity changes
-    }, [isLoading, realMaxStock, item.quantity]); 
+    }, [isLoading, isError, fetchedProduct, realMaxStock, item.quantity]);
 
     // --- Helper Functions (No Change Needed, but using realMaxStock) ---
 
@@ -89,8 +78,7 @@ export const ProductTemplate = ({item}) => {
     };
 
     const onDelete = (product) => {
-        const updated_cart = cartItems.filter(p => p.productID!==product.productID)
-        setCartItems(updated_cart);
+        setCartItems(prevCart => prevCart.filter(p => p.productID !== product.productID));
     }
     
     const onIncrease = (product) => {
@@ -128,7 +116,7 @@ export const ProductTemplate = ({item}) => {
             <div className="grid gap-[10px] grid-cols-[20vw_60vw] mobile:grid-cols-[56px_210px_50px_40px] items-center justify-between border border-gray-200 rounded-lg p-3 w-full overflow-hidden">
                 
                 {/* Image & Name */}
-                <img src={item?.images[0]} alt={item?.name} className="w-14 h-14 object-cover rounded-md"/>
+                <img src={optimizeImage(item?.images?.[0], 80, 80)} loading="lazy" alt={item?.name} className="w-14 h-14 object-cover rounded-md"/>
                 
                 <div className="flex flex-col flex-1 ml-3">
                     <div className="font-semibold truncate w-[60vw] mobile:w-48">{item?.name}</div>
@@ -179,8 +167,8 @@ export const ProductTemplate = ({item}) => {
                 </div>
 
                 {/* Trash Button */}
-                <button className="ml-4 text-red-600 hover:text-red-800">
-                    <FaTrash onClick={() => onDelete(item)} size={16} />
+                <button type="button" onClick={() => onDelete(item)} className="ml-4 text-red-600 hover:text-red-800">
+                    <FaTrash size={16} />
                 </button>
             </div>
         </>

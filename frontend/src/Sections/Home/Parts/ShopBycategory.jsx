@@ -4,7 +4,7 @@ import { CategoryItem } from "../Components/Categoryitem";
 import CategorySectionSkeleton from "../Skeleton/category";
 import { getCategories } from "../../../../API/api";
 
-export const ShopbyCategory = ({ loadinguser }) => {
+export const ShopbyCategory = () => {
     const { data, isLoading } = useQuery({
         queryKey: ["categories"],
         queryFn: getCategories,
@@ -13,6 +13,7 @@ export const ShopbyCategory = ({ loadinguser }) => {
 
     const scrollRef = useRef(null);
     const intervalRef = useRef(null);
+    const timeoutRef = useRef(null);
     const isHoveringRef = useRef(false);
     
     // NEW STATE: Determine if the device is likely mobile (e.g., less than 768px width)
@@ -36,11 +37,15 @@ export const ShopbyCategory = ({ loadinguser }) => {
         return () => window.removeEventListener('resize', checkMobile);
     }, []);
 
-    // helper to clear interval safely
+    // helper to clear interval and timers safely
     const clearAuto = useCallback(() => {
         if (intervalRef.current) {
             clearInterval(intervalRef.current);
             intervalRef.current = null;
+        }
+        if (timeoutRef.current) {
+            clearTimeout(timeoutRef.current);
+            timeoutRef.current = null;
         }
     }, []);
 
@@ -70,7 +75,7 @@ export const ShopbyCategory = ({ loadinguser }) => {
                 container.scrollTo({ left: 0, behavior: "auto" });
 
                 // resume a little later to avoid stutter
-                setTimeout(() => {
+                timeoutRef.current = setTimeout(() => {
                     // ensure we didn't clear interval externally
                     if (!intervalRef.current) {
                         startAuto();
@@ -97,7 +102,7 @@ export const ShopbyCategory = ({ loadinguser }) => {
 
     // --- Render ---
 
-    if (loadinguser || isLoading) return <CategorySectionSkeleton />;
+    if (isLoading) return <CategorySectionSkeleton />;
 
     return (
         <div className="bg-[#f5f5f7] py-12 overflow-hidden">
@@ -136,15 +141,16 @@ export const ShopbyCategory = ({ loadinguser }) => {
                         onMouseLeave={() => {
                             if (!isMobile) {
                                 isHoveringRef.current = false;
-                                setTimeout(() => {
+                                if (timeoutRef.current) clearTimeout(timeoutRef.current);
+                                timeoutRef.current = setTimeout(() => {
                                     if (!intervalRef.current) startAuto();
                                 }, 150);
                             }
                         }}
                     >
-                        {data?.map((item, index) => (
+                        {data?.map((item) => (
                             <div
-                                key={index}
+                                key={item.Categoryname}
                                 // Adjusted widths to ensure proper layout on different screen sizes
                                 className="flex-shrink-0 w-[140px] xs:w-[160px] sm:w-[180px] md:w-[200px]" 
                             >

@@ -14,7 +14,7 @@ import { deleteWishlist, getProductsById, updateWishlist } from "../../../API/ap
 import { CartProductContext } from "../../services/context";
 
 // Import sub-components for different sections
-import "./productDetail.css"
+import "./productdetail.css"
 import Detail from "./detail";              // Product specifications
 import Vendor from "./vendor";              // Seller information
 import Reviews from "./reviews";            // Added to cart notification
@@ -25,9 +25,11 @@ import ProductDetailSkeleton from "./productDetailSkeleton";
 import FavoritesSkeleton from "../User/Profile/Skeletons/favoritesSkeleton"
 
 // Data fetching tools
-import {useQuery} from "@tanstack/react-query"
+import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { userSearchMl } from "../../../API/ml";  // Machine learning product recommendations
 import CartPopup from "./cartPopUp";
+import { renderSafeMarkdown } from "../../services/safeMarkdown";
+import { optimizeImage } from "../../services/optimizeImage";
 
 // Main product details page component
 const ProductDetails = () => {
@@ -55,8 +57,9 @@ const ProductDetails = () => {
     enabled: !!Productid,
   })
 
+  const queryClient = useQueryClient();
   // Get product recommendations based on machine learning
-  const {data: mlprd, mlLoading} = useQuery({
+  const {data: mlprd, isLoading: mlLoading} = useQuery({
     queryKey: [`mlprd`, Productid],
     queryFn: () => userSearchMl(product?.name),
     select: (res) => res?.data,
@@ -85,9 +88,8 @@ const ProductDetails = () => {
   },[user, param?.Productid])
 
   useEffect(() => {
-    const product = cartItems.filter(p => p._id === Productid)
-    product.length===0 ? setBtn("Add to Cart") : setBtn("Go to Cart")
-    console.log(product)
+    const matched = cartItems.filter(p => (p.productID || p._id) === Productid)
+    matched.length === 0 ? setBtn("Add to Cart") : setBtn("Go to Cart")
   },[cartItems, Productid])
 
   useEffect(() => {
@@ -122,13 +124,12 @@ const ProductDetails = () => {
 
   const handleAddtoCart = () => {
     if (btn === "Add to Cart") {
-      console.log(cartItems)
-      console.log(product)
-      const exists = cartItems.some(item => item.productID === product.productID);
+      const targetId = product?.productID || product?._id;
+      const exists = cartItems.some(item => (item.productID || item._id) === targetId);
       if (exists) return;
 
-      product.quantity = quantity;
-      setCartItems(prev => [...prev, product]);
+      const cartEntry = { ...product, productID: targetId, quantity };
+      setCartItems(prev => [...prev, cartEntry]);
 
       setDataForMl(prev => {
         const updated = {
@@ -160,11 +161,19 @@ const ProductDetails = () => {
   };
 
   const handleWishlist = async () => {
-    setWishlist(!wishlist);
-    if (user?.wishlist?.includes(Productid)){
-      const res = await deleteWishlist(Productid)
-    } else {
-      const res = await updateWishlist(Productid)
+    const nextState = !wishlist;
+    setWishlist(nextState);
+    try {
+      if (user?.wishlist?.includes(Productid)) {
+        await deleteWishlist(Productid);
+      } else {
+        await updateWishlist(Productid);
+      }
+      queryClient.invalidateQueries({ queryKey: ["authcheck"] });
+      queryClient.invalidateQueries({ queryKey: ["wishlist"] });
+    } catch (err) {
+      setWishlist(!nextState);
+      console.error("Wishlist update failed:", err);
     }
   }
 
@@ -183,17 +192,6 @@ const ProductDetails = () => {
   if (isLoading || mlLoading){
     return <ProductDetailSkeleton/>
   }
-  
-  function renderBoldItalic(text) {
-    let html = text.replace(/\*\*(.*?)\*\*/g, "<b>$1</b>");
-    html = html.replace(/\*(.*?)\*/g, "<i>$1</i>");
-    html = html.replace(/\n/g, "<br/>");
-    return html;
-  }
-
-  if (mlLoading){
-    return <FavoritesSkeleton/>
-  }
   return (
     <section className="product-detail flex flex-col items-center">
       <div className="product-detail-section w-[1200px] mt-[120px] mx-auto grid grid-cols-2 gap-10 p-6">
@@ -202,10 +200,10 @@ const ProductDetails = () => {
           <p>Back to products</p>
         </div>
         <div className="product-detail-section-left">
-          <img src={selectedImage} alt="Product" className="rounded-2xl shadow-md w-full h-[400px] object-contain"/>
+          <img src={optimizeImage(selectedImage, 600, 600, "c_fit")} alt={product?.name || "Product"} className="rounded-2xl shadow-md w-full h-[400px] object-contain"/>
           <div className="flex flex-wrap gap-2 mt-4">
-            {product?.images.map((img, i) => (
-              <img key={i} src={img} alt={`thumb-${i}`} onClick={() => setSelectedImage(img)} className={`w-20 h-20 rounded-lg object-contain cursor-pointer border ${selectedImage === img ? "border-black" : "border-gray-300"}`}/>
+            {product?.images?.map((img, i) => (
+              <img key={img} src={optimizeImage(img, 100, 100)} loading="lazy" alt={`thumb-${i}`} onClick={() => setSelectedImage(img)} className={`w-20 h-20 rounded-lg object-contain cursor-pointer border ${selectedImage === img ? "border-black" : "border-gray-300"}`}/>
             ))}
           </div>
         </div>
@@ -223,7 +221,7 @@ const ProductDetails = () => {
               <Star key={i} size={18} className={i < Math.floor(product?.ratings?.average) ? "fill-yellow-500 text-yellow-500" : "text-gray-300"} />
             ))}
             <span className="text-sm text-gray-500">
-              {product?.ratings?.average} ({product?.reviews.length} reviews)
+              {product?.ratings?.average || 0} ({product?.ratings?.count ?? product?.reviews?.length ?? 0} reviews)
             </span>
           </div>
 
@@ -232,7 +230,7 @@ const ProductDetails = () => {
           </div>
           <div
             style={{ whiteSpace: "pre-line" }}
-            dangerouslySetInnerHTML={{ __html: renderBoldItalic(product?.description || "") }}
+            dangerouslySetInnerHTML={{ __html: renderSafeMarkdown(product?.description || "") }}
           />
           <div className="p-3 bg-[#ececf0c0] rounded-md">
             <div className="flex items-center gap-[10px]">

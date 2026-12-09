@@ -1,15 +1,13 @@
 import { useState, useRef, useEffect } from "react";
 import { Bell } from "lucide-react";
 import { getNotifications, readNotification } from "../../../../API/api";
-import { useNavigate } from "react-router-dom"
 import "./product.css"
 
 const NotificationPanel = ({setSelectedField}) => {
   const [open, setOpen] = useState(false);
-  const [notifications, setNotifications] = useState(null)
+  const [notifications, setNotifications] = useState([])
   const panelRef = useRef(null);
-  const navigate = useNavigate();
-  const unreadCount = notifications?.filter(n => !n.isRead).length;
+  const unreadCount = notifications?.filter(n => !n.isRead).length || 0;
 
   // Close dropdown when clicked outside
   useEffect(() => {
@@ -24,15 +22,22 @@ const NotificationPanel = ({setSelectedField}) => {
 
   useEffect(() => {
     const getNotification = async () => {
+      try {
         const res = await getNotifications()
-        setNotifications(res?.data?.notifications)
+        setNotifications(res?.data?.notifications || [])
+      } catch (err) {
+        console.error("Failed to fetch notifications:", err);
+      }
     }
 
     getNotification();
   },[])
 
   const handleNotificationRead = async (note) => {
-    if (!note.isRead) await readNotification(note._id)
+    if (!note.isRead) {
+      await readNotification(note._id);
+      setNotifications((prev) => prev.map((n) => (n._id === note._id ? { ...n, isRead: true } : n)));
+    }
     if (note.type==="product_status"){
       setSelectedField("products")
     } else if (note.type==="new_order"){
@@ -63,11 +68,11 @@ const NotificationPanel = ({setSelectedField}) => {
           </div>
 
           <div className="max-h-64 overflow-y-auto scrollbar-thin scrollbar-thumb-gray-300 hover:scrollbar-thumb-gray-400">
-            {notifications.length > 0 ? (
-              notifications.map((note, index) => (
+            {notifications?.length > 0 ? (
+              notifications.map((note) => (
                 <div
                 onClick={() => handleNotificationRead(note)}
-                  key={index}
+                  key={note._id}
                   className={`p-3 border-b border-gray-100 cursor-pointer transition-all duration-200 ${
                     note.isRead
                       ? "bg-white hover:bg-gray-50"

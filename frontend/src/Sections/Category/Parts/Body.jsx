@@ -1,14 +1,12 @@
 import { ProductShow } from "../../Home/Components/productshow";
-import { useState, useMemo, useContext, useEffect } from "react";
+import { useState, useMemo, useEffect } from "react";
 import "./category.css";
 import { getProducts } from "../../../../API/api";
 import { useQuery } from "@tanstack/react-query";
 import CategorySkeleton from "./categorySkeleton";
-import { CartProductContext } from "../../../services/context";
 import { useNavigate, useParams } from "react-router-dom";
 
 export const CategoryBody = () => {
-  const { loadinguser } = useContext(CartProductContext);
   const { catname } = useParams();
   const navigate = useNavigate();
 
@@ -95,7 +93,7 @@ export const CategoryBody = () => {
   // Removed old useMemo that set 'items' state
 
   if (isError) return <p>Error: {error.message}</p>;
-  if (isLoading || loadinguser) return <CategorySkeleton />;
+  if (isLoading) return <CategorySkeleton />;
 
   return (
     <div className="category-section-top w-[90vw] grid grid-cols-1 gap-[40px] mb-[50px]">
@@ -132,7 +130,7 @@ export const CategoryBody = () => {
           {categoriesWithCount.map((item, index) => (
             <div
               id={index === categoriesWithCount.length - 1 ? "products-section" : ""}
-              key={index}
+              key={item.name}
               onClick={() =>
                 navigate(
                   item.name === "All Products"
@@ -164,8 +162,8 @@ export const CategoryBody = () => {
                 Product Not Available
               </p>
             ) : (
-              filteredAndSortedProducts.map((product, index) => (
-                <ProductShow key={index} product={product} />
+              filteredAndSortedProducts.map((product) => (
+                <ProductShow key={product._id || product.productID} product={product} />
               ))
             )}
           </div>

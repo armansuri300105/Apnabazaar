@@ -1,4 +1,4 @@
-import { useContext, useEffect, useState } from "react";
+import { memo, useContext, useEffect, useState } from "react";
 import { FaIndianRupeeSign } from "react-icons/fa6";
 import { FaPlus } from "react-icons/fa6";
 import { CartProductContext } from "../../../services/context";
@@ -8,7 +8,7 @@ import CartPopup from "../../Product/cartPopUp";
 import {optimizeImage} from "../../../services/optimizeImage"
 import '../home.css'
 
-export const ProductShow= ({product}) =>{
+export const ProductShow = memo(({product}) =>{
     const {cartItems, setCartItems, setDataForMl } = useContext(CartProductContext)
     const [popUp, setPopUp] = useState(false);
     
@@ -115,8 +115,9 @@ export const ProductShow= ({product}) =>{
                 <img
                     decoding="async"
                     loading="lazy"
+                    alt={product?.name || "Product"}
                     className="object-cover w-[100%] h-[100%] transition-all group-hover:scale-[107%] duration-180 " 
-                    src={optimizeImage(product.images[0], 260, 260)}
+                    src={optimizeImage(product?.images?.[0], 260, 260)}
                 />
                 {isOutOfStock && (
                     <div className="absolute inset-0 flex items-center justify-center bg-red-600 bg-opacity-70">
@@ -133,7 +134,7 @@ export const ProductShow= ({product}) =>{
                         ))}
                     </div>
                     <span className="text-sm text-gray-500">
-                        {product?.ratings?.average} ({product?.reviews.length} reviews)
+                        {product?.ratings?.average || 0} ({product?.ratings?.count ?? product?.reviews?.length ?? 0} reviews)
                     </span>
                 </div>
                 <div className="w-fit px-[5px] text-[13px] p-[3px] rounded-md border-solid border-[1px] flex justify-center items-center border-black-200">{product?.category}</div>
@@ -158,7 +159,7 @@ export const ProductShow= ({product}) =>{
                         </div>
                     </div>
                 </div>
-                <CartPopup show={popUp} message="Product added to cart!" />
+                {popUp && <CartPopup show={popUp} message="Product added to cart!" />}
             </div>
         </div>
     );
@@ -180,4 +181,4 @@ export const ProductShow= ({product}) =>{
             {productCardContent}
         </NavLink>
     );
-}
+});

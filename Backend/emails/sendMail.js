@@ -1,5 +1,13 @@
 import { sendMail } from "./mailer.js";
 
+const escapeHtml = (value = "") =>
+  String(value)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+
 // ✅ Verification Mail
 export const sendVerificationMail = (to, token) => {
   const verificationUrl = `${process.env.client_url}/user/verify/${token}`;
@@ -109,16 +117,16 @@ export const sendOrderConfirmation = (to, name, orderId, items, total) => {
           style="width: 140px; margin-bottom: 25px;"
         />
         <h2 style="color: #4a90e2;">Order Confirmed!</h2>
-        <p style="color: #333; font-size: 16px;">Hi <b>${name}</b>, your order <b>${orderId}</b> has been confirmed.</p>
+        <p style="color: #333; font-size: 16px;">Hi <b>${escapeHtml(name)}</b>, your order <b>${escapeHtml(orderId)}</b> has been confirmed.</p>
 
         ${items.map(item => `
           <div style="display: flex; align-items: center; border: 1px solid #eee; border-radius: 8px; padding: 10px; margin: 15px 0; text-align: left;">
-            <img src="${item?.images[0]}" alt="${item.name}" style="width: 80px; height: 80px; object-fit: cover; border-radius: 5px; margin-right: 15px;" />
+            <img src="${escapeHtml(item?.images?.[0] || "")}" alt="${escapeHtml(item.name)}" style="width: 80px; height: 80px; object-fit: cover; border-radius: 5px; margin-right: 15px;" />
             <div style="flex: 1;">
-              <p style="margin: 0; font-weight: bold; font-size: 14px; color: #333;">${item.name}</p>
-              <p style="margin: 5px 0 0 0; color: #555; font-size: 13px;">Quantity: ${item.quantity}</p>
+              <p style="margin: 0; font-weight: bold; font-size: 14px; color: #333;">${escapeHtml(item.name)}</p>
+              <p style="margin: 5px 0 0 0; color: #555; font-size: 13px;">Quantity: ${Number(item.quantity) || 0}</p>
             </div>
-            <p style="margin: 0; font-weight: bold; color: #4a90e2;">₹${item.price}</p>
+            <p style="margin: 0; font-weight: bold; color: #4a90e2;">₹${Number(item.price) || 0}</p>
           </div>
         `).join("")}
 
@@ -263,7 +271,7 @@ export const sendVendorApprovalMail = (to, userName) => {
         <p style="color: #333; font-size: 14px;">
           You can now log in to your vendor dashboard and start listing your products.
         </p>
-        <a href=${process.env.client_url}/signin" style="
+        <a href="${process.env.client_url}/signin" style="
           display: inline-block;
           margin: 20px 0;
           padding: 12px 25px;

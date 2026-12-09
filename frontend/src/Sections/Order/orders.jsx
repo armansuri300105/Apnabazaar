@@ -10,10 +10,13 @@ import {NavLink} from "react-router-dom"
 
 const Orders = ({user}) => {
     const [filter, setFilter] = useState("All")
-    const [year, setYear] = useState("2025")
+    const currentYear = new Date().getFullYear();
+    const [year, setYear] = useState(String(currentYear))
+    const startYear = user?.createdAt ? new Date(user.createdAt).getFullYear() : currentYear;
+    const safeStartYear = Number.isNaN(startYear) ? currentYear : Math.min(startYear, currentYear);
 
     const {data: orders, isLoading} = useQuery({
-        queryKey: ["orders"],
+        queryKey: ["customerOrders"],
         queryFn: getOrders,
         select: (res) => (res?.data?.orders) || []
     })
@@ -41,10 +44,10 @@ const Orders = ({user}) => {
                         <FaChevronDown className="absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none text-gray-500"/>
                     </div>
                     <div className="relative">
-                        <select onChange={(e) => setYear(e.target.value)} className="bg-gray-100 text-sm w-[100px] rounded-md px-4 appearance-none py-2 focus:outline-none">
+                        <select value={year} onChange={(e) => setYear(e.target.value)} className="bg-gray-100 text-sm w-[100px] rounded-md px-4 appearance-none py-2 focus:outline-none">
                             {Array.from(
-                                { length: new Date().getFullYear() - new Date(user?.createdAt).getFullYear() + 1 },
-                                (_, i) => new Date(user?.createdAt).getFullYear() + i
+                                { length: currentYear - safeStartYear + 1 },
+                                (_, i) => safeStartYear + i
                             )
                             .reverse()
                             .map((y) => (
@@ -64,8 +67,8 @@ const Orders = ({user}) => {
                     const matchesYear = orderYear === Number(year);
                     return matchesStatus && matchesYear;
                 })
-                ?.slice().reverse().map((order, index) => (
-                    <div key={index} className="w-[100%] bg-white shadow-md rounded-xl p-4 flex flex-col gap-3 border" >
+                ?.slice().map((order) => (
+                    <div key={order?._id || order?.orderId} className="w-[100%] bg-white shadow-md rounded-xl p-4 flex flex-col gap-3 border" >
                         <div className="flex items-center justify-between flex-wrap gap-2">
                             <div>
                                 <h2 className="text-sm font-semibold">{order?.orderId}</h2>

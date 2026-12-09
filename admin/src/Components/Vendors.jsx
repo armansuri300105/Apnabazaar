@@ -1,31 +1,36 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Eye, CheckCircle, Clock, Search, Filter, ChevronDown, ChevronUp } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { getVendors } from "../../API/product";
 import VendorDetailsModal from "./vendorDetailModel";
+import LoadingSpinner from "./LoadingSpinner";
 
 export default function Vendors() {
   const [isOpen, setIsOpen] = useState(false);
   const [selectedVendor, setSelectedVendor] = useState(null);
   const [expandedVendor, setExpandedVendor] = useState(null);
-  const {data, isLoading} = useQuery({
+  const [searchQuery, setSearchQuery] = useState("");
+  const {data, isLoading, refetch} = useQuery({
     queryKey: ["vendors"],
     queryFn: getVendors,
     select: (res) => res?.data || null
   })
 
-  if (isLoading){
-    return (
-      <div className="flex justify-center items-center h-screen">
-        <div className="text-center">
-          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-gray-900 mx-auto mb-4"></div>
-          <p>Loading...</p>
-        </div>
-      </div>
+  const vendors = useMemo(() => data?.vendors || [], [data?.vendors]);
+  const filteredVendors = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return vendors;
+    return vendors.filter(
+      (v) =>
+        v?.name?.toLowerCase().includes(q) ||
+        v?.vendor?.companyName?.toLowerCase().includes(q) ||
+        v?.email?.toLowerCase().includes(q)
     );
-  }
+  }, [vendors, searchQuery]);
 
-  const vendors = data?.vendors;
+  if (isLoading){
+    return <LoadingSpinner />;
+  }
   // Toggle vendor details on mobile
   const toggleVendorDetails = (id) => {
     if (expandedVendor === id) {
@@ -41,6 +46,7 @@ export default function Vendors() {
         vendor={selectedVendor}
         isOpen={isOpen}
         onClose={() => setIsOpen(false)}
+        refetch={refetch}
       />
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between mb-4 gap-3">
@@ -57,6 +63,8 @@ export default function Vendors() {
             <input 
               type="text" 
               placeholder="Search vendors..." 
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
               className="pl-8 pr-3 py-2 border rounded-lg text-sm w-full sm:w-48 md:w-64"
             />
           </div>
@@ -88,7 +96,7 @@ export default function Vendors() {
         <div className="p-3 sm:p-4 rounded-xl border bg-white shadow col-span-2 sm:col-span-1">
           <p className="text-gray-500 text-xs sm:text-sm">Total Products</p>
           <p className="text-lg sm:text-xl md:text-2xl font-bold">
-            {vendors?.reduce((sum, v) => sum + v?.products, 0)}
+            {vendors.reduce((sum, v) => sum + (v?.vendor?.products?.length || 0), 0)}
           </p>
         </div>
       </div>
@@ -110,8 +118,8 @@ export default function Vendors() {
               </tr>
             </thead>
             <tbody>
-              {vendors.map((v, index) => (
-                <tr key={index} className="border-t hover:bg-gray-50">
+              {filteredVendors.map((v) => (
+                <tr key={v._id} className="border-t hover:bg-gray-50">
                   <td className="p-3">
                     <div>
                       <p className="font-medium">{v?.name}</p>
@@ -121,7 +129,7 @@ export default function Vendors() {
                   <td className="p-3">{v?.vendor?.address}</td>
                   <td className="p-3">
                     <span
-                      className={`flex items-center gap-1 px-2 w-fit py-1 rounded-full text-sm font-medium ₹{
+                      className={`flex items-center gap-1 px-2 w-fit py-1 rounded-full text-sm font-medium ${
                         v?.vendor?.status === "Active"
                           ? "bg-green-100 text-green-700"
                           : "bg-yellow-100 text-yellow-700"
@@ -161,8 +169,8 @@ export default function Vendors() {
 
         {/* Mobile Cards View */}
         <div className="md:hidden">
-          {vendors.map((v, index) => (
-            <div key={index} className="border-b last:border-b-0">
+          {filteredVendors.map((v) => (
+            <div key={v._id} className="border-b last:border-b-0">
               <div 
                 className="p-4 flex justify-between items-center cursor-pointer"
                 onClick={() => toggleVendorDetails(v._id)}
@@ -173,7 +181,7 @@ export default function Vendors() {
                 </div>
                 <div className="flex items-center gap-2">
                   <span
-                    className={`flex items-center gap-1 px-2 py-1 rounded-full text-xs font-medium ₹{
+                    className={`flex items-center gap-1 px-2 py-1 rounded-full text-xs font-medium ${
                       v?.vendor?.status === "Active"
                         ? "bg-green-100 text-green-700"
                         : "bg-yellow-100 text-yellow-700"
@@ -186,7 +194,7 @@ export default function Vendors() {
                     )}
                     {v?.vendor?.status}
                   </span>
-                  {expandedVendor === v.id ? (
+                  {expandedVendor === v._id ? (
                     <ChevronUp className="w-4 h-4" />
                   ) : (
                     <ChevronDown className="w-4 h-4" />

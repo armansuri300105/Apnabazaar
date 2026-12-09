@@ -4,7 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { getVendorProducts, removeVendorProduct } from "../../../../API/api";
 import AddProductForm from "./AddProduct";
 import Swal from "sweetalert2";
-import "./product.css";
+import { optimizeImage } from "../../../services/optimizeImage";;
 import Loading from "../../Loading/loading";
 import NotificationPanel from "./notificationPannel";
 import { ProductDetailModal } from "./productDetailModel";
@@ -16,7 +16,7 @@ export default function Products({setSelectedField, handleLogout}) {
   const [viewedProduct, setViewedProduct] = useState(null); 
   
   const {data, isLoading, refetch} = useQuery({
-    queryKey: ["product"],
+    queryKey: ["vendorProducts"],
     queryFn: getVendorProducts,
     select: (res) => res?.data || null
   })
@@ -33,7 +33,7 @@ export default function Products({setSelectedField, handleLogout}) {
     return <Loading/>
   }
 
-  const products = data.products;
+  const products = data?.products || [];
   
   const toggleSelectProduct = (id) => {
     setSelectedProducts((prev) =>
@@ -59,13 +59,11 @@ export default function Products({setSelectedField, handleLogout}) {
 
     if (result.isConfirmed) {
       try {
-        for (const id of selectedProducts) {
-          await removeVendorProduct(id);
-        }
+        await Promise.all(selectedProducts.map((id) => removeVendorProduct(id)));
         Swal.fire("Deleted!", "Selected products have been deleted.", "success");
         setSelectedProducts([]);
         refetch();
-      } catch (error) {
+      } catch {
         Swal.fire("Oops!", "Something went wrong.", "error");
       }
     }
@@ -85,6 +83,7 @@ export default function Products({setSelectedField, handleLogout}) {
     if (result.isConfirmed) {
       const res = await removeVendorProduct(id);
       if (res?.data?.success) {
+        refetch();
         Swal.fire({
           title: "Deleted!",
           text: "Product has been deleted successfully.",
@@ -161,9 +160,11 @@ export default function Products({setSelectedField, handleLogout}) {
             <p className="text-gray-500 text-sm">Avg. Price</p>
             <p className="products-summary-number text-xl font-bold">
               ₹
-              {(
-                products.reduce((acc, p) => acc + p.price, 0) / products.length
-              ).toFixed(2)}
+              {products.length > 0
+                ? (
+                    products.reduce((acc, p) => acc + (Number(p.price) || 0), 0) / products.length
+                  ).toFixed(2)
+                : "0.00"}
             </p>
           </div>
         </div>
@@ -194,8 +195,8 @@ export default function Products({setSelectedField, handleLogout}) {
             />
           </div>
           <div className="flex flex-col gap-[15px]">
-            {products.reverse().map((p, index) => (
-              <div key={index} className="bg-white rounded-lg shadow p-4">
+            {[...products].reverse().map((p) => (
+              <div key={p._id} className="bg-white rounded-lg shadow p-4">
                 <div className="flex items-start gap-3 mb-3">
                   <div className="p-3">
                     <input
@@ -205,7 +206,8 @@ export default function Products({setSelectedField, handleLogout}) {
                     />
                   </div>
                   <img
-                    src={p.images[0]}
+                    src={optimizeImage(p.images?.[0], 80, 80)}
+                    loading="lazy"
                     alt={p.name}
                     className="w-16 h-16 rounded-lg object-cover"
                   />
@@ -266,11 +268,11 @@ export default function Products({setSelectedField, handleLogout}) {
                   >
                     <Eye className="w-4 h-4" />
                   </button>
-                  <button className="p-2 hover:bg-gray-100 rounded">
-                    <Edit onClick={() => handleEdit(p)} className="w-4 h-4" />
+                  <button onClick={() => handleEdit(p)} className="p-2 hover:bg-gray-100 rounded">
+                    <Edit className="w-4 h-4" />
                   </button>
-                  <button className="p-2 hover:bg-red-100 text-red-600 rounded">
-                    <Trash onClick={() => handleRemoveItem(p._id)} className="w-4 h-4" />
+                  <button onClick={() => handleRemoveItem(p._id)} className="p-2 hover:bg-red-100 text-red-600 rounded">
+                    <Trash className="w-4 h-4" />
                   </button>
                 </div>
               </div>
@@ -305,9 +307,9 @@ export default function Products({setSelectedField, handleLogout}) {
               </tr>
             </thead>
             <tbody>
-              {products.map((p, index) => (
+              {products.map((p) => (
                 <tr
-                  key={index}
+                  key={p._id}
                   className="border-t hover:bg-gray-50 text-sm"
                 >
                   <td className="p-3">
@@ -319,7 +321,8 @@ export default function Products({setSelectedField, handleLogout}) {
                   </td>
                   <td className="p-3 flex items-center gap-3">
                     <img
-                      src={p.images[0]}
+                      src={optimizeImage(p.images?.[0], 64, 64)}
+                      loading="lazy"
                       alt={p.name}
                       className="w-12 h-12 rounded-lg object-cover"
                     />
@@ -374,11 +377,11 @@ export default function Products({setSelectedField, handleLogout}) {
                     >
                       <Eye className="w-4 h-4" />
                     </button>
-                    <button className="p-2 hover:bg-gray-100 rounded">
-                      <Edit onClick={() => handleEdit(p)} className="w-4 h-4" />
+                    <button onClick={() => handleEdit(p)} className="p-2 hover:bg-gray-100 rounded">
+                      <Edit className="w-4 h-4" />
                     </button>
-                    <button className="p-2 hover:bg-red-100 text-red-600 rounded">
-                      <Trash onClick={() => handleRemoveItem(p._id)} className="w-4 h-4" />
+                    <button onClick={() => handleRemoveItem(p._id)} className="p-2 hover:bg-red-100 text-red-600 rounded">
+                      <Trash className="w-4 h-4" />
                     </button>
                   </td>
                 </tr>

@@ -3,12 +3,9 @@ uvicorn
 pandas
 numpy
 fuzzywuzzy
+python-Levenshtein
 scikit-learn
 scipy
 python-dotenv
 pymongo
-python-multipart
-mlxtend
 implicit
-pymysql
-jinja2

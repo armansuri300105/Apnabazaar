@@ -142,6 +142,19 @@ const tools = [
 
 const isValidObjectId = (id) => mongoose.Types.ObjectId.isValid(id);
 
+const escapeRegex = (str = "") => String(str).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+let cachedOpenAIClient = null;
+const getOpenAIClient = () => {
+  if (!cachedOpenAIClient) {
+    cachedOpenAIClient = new OpenAI({
+      apiKey: process.env.GEMINI_API_KEY,
+      baseURL: process.env.GEMINI_BASE_URL || "https://generativelanguage.googleapis.com/v1beta/openai/",
+    });
+  }
+  return cachedOpenAIClient;
+};
+
 const toCurrency = (value) => `Rs. ${Number(value || 0).toFixed(2)}`;
 
 const parseToolArguments = (args) => {
@@ -208,7 +221,7 @@ const findProduct = async ({ product_id, name }) => {
 
   if (name) {
     return PRODUCT.findOne({
-      name: { $regex: name, $options: "i" },
+      name: { $regex: escapeRegex(name), $options: "i" },
       isActive: true,
     }).lean();
   }
@@ -216,16 +229,12 @@ const findProduct = async ({ product_id, name }) => {
   return null;
 };
 
-const getRequestUser = async (req, bodyUserId) => {
+const getRequestUser = async (req) => {
   const token = req?.cookies?.token;
   const decoded = getuser(token);
 
   if (decoded?.email) {
-    return USER.findOne({ email: decoded.email }).select("-password").lean();
-  }
-
-  if (bodyUserId && isValidObjectId(bodyUserId)) {
-    return USER.findById(bodyUserId).select("-password").lean();
+    return USER.findOne({ email: decoded.email }).select("name role").lean();
   }
 
   return null;
@@ -267,15 +276,16 @@ const toolHandlers = {
     const filters = { isActive: true };
 
     if (query) {
+      const safeQuery = escapeRegex(query);
       filters.$or = [
-        { name: { $regex: query, $options: "i" } },
-        { description: { $regex: query, $options: "i" } },
-        { brand: { $regex: query, $options: "i" } },
-        { category: { $regex: query, $options: "i" } },
+        { name: { $regex: safeQuery, $options: "i" } },
+        { description: { $regex: safeQuery, $options: "i" } },
+        { brand: { $regex: safeQuery, $options: "i" } },
+        { category: { $regex: safeQuery, $options: "i" } },
       ];
     }
 
-    if (category) filters.category = { $regex: category, $options: "i" };
+    if (category) filters.category = { $regex: escapeRegex(category), $options: "i" };
     if (min_price !== undefined || max_price !== undefined) {
       filters.price = {};
       if (min_price !== undefined) filters.price.$gte = Number(min_price);
@@ -376,12 +386,9 @@ export const chatBot = async (req, res) => {
       });
     }
 
-    const openai = new OpenAI({
-      apiKey: process.env.GEMINI_API_KEY,
-      baseURL: process.env.GEMINI_BASE_URL || "https://generativelanguage.googleapis.com/v1beta/openai/",
-    });
+    const openai = getOpenAIClient();
 
-    const user = await getRequestUser(req, req.body?.user_id);
+    const user = await getRequestUser(req);
     const currentUserId = user?._id?.toString();
     const userContext = user
       ? `Current logged-in user id: ${currentUserId}. Name: ${user.name}. Role: ${user.role}.`
@@ -414,14 +421,17 @@ export const chatBot = async (req, res) => {
     messages.push(normalizedAssistantMessage);
 
     if (assistantMessage?.tool_calls?.length) {
-      for (const toolCall of assistantMessage.tool_calls) {
-        const result = await runTool(toolCall, currentUserId);
-        messages.push({
-          role: "tool",
-          tool_call_id: toolCall.id,
-          content: JSON.stringify(result),
-        });
-      }
+      const toolMessages = await Promise.all(
+        assistantMessage.tool_calls.map(async (toolCall) => {
+          const result = await runTool(toolCall, currentUserId);
+          return {
+            role: "tool",
+            tool_call_id: toolCall.id,
+            content: JSON.stringify(result),
+          };
+        })
+      );
+      messages.push(...toolMessages);
 
       const finalResponse = await openai.chat.completions.create({
         model: process.env.GEMINI_MODEL || "gemini-2.5-flash",

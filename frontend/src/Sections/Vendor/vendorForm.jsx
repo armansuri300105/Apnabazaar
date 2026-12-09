@@ -26,15 +26,15 @@ export default function VendorForm() {
     return Object.keys(newErrors).length === 0;
   };
 
-  if (loadinguser){
-    return <Loading/>
-  }
-
   useEffect(() => {
     if (!loadinguser && !user){
       navigate(`/signup`)
     }
-  },[user])
+  },[loadinguser, user, navigate])
+
+  if (loadinguser){
+    return <Loading/>
+  }
 
   const handleChange = (e) => {
     const { name, value } = e.target;

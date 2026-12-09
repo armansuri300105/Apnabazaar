@@ -1,36 +1,18 @@
 import { X, DollarSign, Image } from "lucide-react";
 import { useState, useEffect } from "react";
-
-// --- Custom Markdown to HTML Converter ---
-const renderMarkdown = (text) => {
-    if (!text) return { __html: "" };
-
-    let html = text;
-    
-    // 1. Convert **Bold** to <strong>Bold</strong>
-    html = html.replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>');
-    
-    // 2. Convert *Italic* to <em>Italic</em>
-    html = html.replace(/\*(.*?)\*/g, '<em>$1</em>');
-    
-    // 3. Convert newlines to breaks for readability
-    html = html.replace(/\n/g, '<br>');
-
-    return { __html: html };
-};
+import { renderSafeMarkdown } from "../../../services/safeMarkdown";
+import { optimizeImage } from "../../../services/optimizeImage";
 
 export const ProductDetailModal = ({ product, onClose }) => {
+    const [mainImage, setMainImage] = useState(product?.images?.[0] || "");
+
+    useEffect(() => {
+        setMainImage(product?.images?.[0] || "");
+    }, [product?._id, product?.images]);
+
     if (!product) return null;
 
-    const [mainImage, setMainImage] = useState(product.images[0]);
     const hasMultipleImages = product.images && product.images.length > 1;
-
-    // FIX 1: Reset main image when a new product is passed to the modal
-    useEffect(() => {
-        if (product.images && product.images.length > 0) {
-            setMainImage(product.images[0]);
-        }
-    }, [product._id]); // Assuming product has a unique _id
 
     return (
         <div className="fixed inset-0 flex items-center justify-center bg-black/50 z-50 p-4">
@@ -50,7 +32,7 @@ export const ProductDetailModal = ({ product, onClose }) => {
                         <div className="w-full h-80 rounded-lg overflow-hidden border border-gray-200 mb-3 flex items-center justify-center bg-gray-100">
                              {mainImage ? (
                                 <img 
-                                    src={mainImage} 
+                                    src={optimizeImage(mainImage, 600, 500, "c_fit")} 
                                     alt={product.name} 
                                     className="w-full h-full object-contain"
                                 />
@@ -70,7 +52,8 @@ export const ProductDetailModal = ({ product, onClose }) => {
                                             ${image === mainImage ? 'border-blue-500 shadow-md' : 'border-gray-200 hover:border-blue-300'}`}
                                     >
                                         <img 
-                                            src={image} 
+                                            src={optimizeImage(image, 80, 80)} 
+                                            loading="lazy"
                                             alt={`Thumbnail ${index + 1}`} 
                                             className="w-full h-full object-cover"
                                         />
@@ -106,7 +89,7 @@ export const ProductDetailModal = ({ product, onClose }) => {
                     </div>
                     <div className="flex flex-col">
                         <p className="text-gray-500 text-sm">Rating</p>
-                        <p className="font-medium">{product.ratings?.average} ⭐ ({product.reviews.length})</p>
+                        <p className="font-medium">{product.ratings?.average || 0} ⭐ ({product.ratings?.count ?? product.reviews?.length ?? 0})</p>
                     </div>
 
                     {/* Description - FIX 2: Markdown Rendering */}
@@ -114,8 +97,7 @@ export const ProductDetailModal = ({ product, onClose }) => {
                         <p className="font-semibold mb-1">Description</p>
                         <div 
                             className="text-gray-600 text-sm leading-relaxed product-description-html"
-                            // Use dangerouslySetInnerHTML to render the formatted HTML content
-                            dangerouslySetInnerHTML={renderMarkdown(product.description)}
+                            dangerouslySetInnerHTML={{ __html: renderSafeMarkdown(product.description) }}
                         />
                     </div>
                     

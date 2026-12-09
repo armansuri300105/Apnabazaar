@@ -64,7 +64,7 @@ const Search = () => {
                                 <option value="filter">Filter</option>
                                 <option value="name">Sort by Name</option>
                                 <option value="date">Sort by Date</option>
-                                <option value="priority">Sort by Priority</option>
+                                <option value="rating">Sort by Rating</option>
                                 <option value="price">Sort by Price</option>
                             </select>
                         </div>
@@ -72,8 +72,8 @@ const Search = () => {
                 </div>
                 <div className="search-product-recommendation mt-8 flex gap-4 flex-wrap justify-center">
                     {
-                        (products && products.map((product, index) => {
-                            return <ProductShow key={index} product={product} />
+                        (products && products.map((product) => {
+                            return <ProductShow key={product._id || product.productID} product={product} />
                         }))
                     }
                 </div>
@@ -87,8 +87,8 @@ const Search = () => {
                 </div>
                 <div className="search-product-recommendation mt-8 flex gap-4 flex-wrap justify-center">
                     {
-                        (mlprd?.recommendations && mlprd?.recommendations.map((product, index) => {
-                            return <ProductShow key={index} product={product} />
+                        (mlprd?.recommendations && mlprd?.recommendations.map((product) => {
+                            return <ProductShow key={product._id || product.productID} product={product} />
                         }))
                     }
                 </div>

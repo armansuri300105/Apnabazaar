@@ -16,8 +16,8 @@ export const FeaturedLocalProducts = () => {
         enabled: !!user
     });
 
-    const { data: allProducts, isLoading: allLoading } = useQuery({
-        queryKey: ["featurePrd"],
+    const { data: allProducts = [], isLoading: allLoading } = useQuery({
+        queryKey: ["products"],
         queryFn: getProducts,
         select: (res) => res?.data?.products || []
     });
@@ -25,15 +25,11 @@ export const FeaturedLocalProducts = () => {
     if (prdLoading || allLoading) {
         return <FavoritesSkeleton />;
     }
-    let recommendedProduct = []
 
-    if (data?.success){
-        recommendedProduct = data?.recommendations
-    }
-
-    const productsToShow = (!user || (user && recommendedProduct && recommendedProduct?.length === 0))
-        ? allProducts.slice(0, 10)
-        : recommendedProduct;
+    const recommendedProduct = data?.success ? data?.recommendations || [] : [];
+    const productsToShow = (!user || recommendedProduct.length === 0)
+        ? allProducts.slice(0, 6)
+        : recommendedProduct.slice(0, 6);
 
     return (
         <div id="feature-products" className="bg-white mb-[30px] relative flex flex-col items-center">
@@ -47,8 +43,8 @@ export const FeaturedLocalProducts = () => {
                     </div>
                 </div>
                 <div className="w-full mt-8 flex gap-4 flex-wrap justify-center">
-                    {allProducts?.splice(0,6).map((product, index) => (
-                        <ProductShow key={index} product={product} />
+                    {productsToShow.map((product) => (
+                        <ProductShow key={product._id || product.productID} product={product} />
                     ))}
                 </div>
             </div>

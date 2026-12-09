@@ -1,17 +1,17 @@
-import { useEffect, useState } from "react";
+import { useContext, useState } from "react";
 import { FiMail, FiLock } from "react-icons/fi";
-import { IoIosEye } from "react-icons/io";
-import { IoIosEyeOff } from "react-icons/io";
+import { IoIosEye, IoIosEyeOff } from "react-icons/io";
 import {NavLink, useNavigate} from "react-router-dom"
 import { googleLogin, signin } from "../../API/product";
 import {useGoogleLogin} from "@react-oauth/google"
 import LoginError from "./loginError";
+import { CartProductContext } from "../services/context";
 
 export default function SigninForm({setCheckAuth}) {
   const [eye1, setEye1] = useState(false);
-  const [showbtn, setShowbtn] = useState(false);
   const [check, setCheck] = useState(false);
   const navigate = useNavigate();
+  const { refetchAuth } = useContext(CartProductContext);
   const [errorMessage, setErrorMessage] = useState("");
   const [formData, setFormData] = useState({
     email: "",
@@ -23,13 +23,7 @@ export default function SigninForm({setCheckAuth}) {
     return emailRegex.test(email);
   }
 
-  useEffect(() => {
-    if (formData.email==="" || formData.password===""){
-      setShowbtn(false);
-    } else {
-      setShowbtn(true);
-    }
-  },[formData])
+  const showbtn = Boolean(formData.email && formData.password);
 
   const Icon1 = eye1 ? IoIosEye : IoIosEyeOff;
 
@@ -70,8 +64,8 @@ export default function SigninForm({setCheckAuth}) {
       const res = await sendData(formData);
       
       if (res?.data?.success){
-        // Update the authentication state in context
         setCheckAuth(true);
+        await refetchAuth?.();
         navigate('/');
       } else {
         // Handle login failure
@@ -93,8 +87,8 @@ export default function SigninForm({setCheckAuth}) {
       if (authResult['code']){
         const res = await googleLogin(authResult['code']);
         if (res?.data?.success){
-          // Update the authentication state for Google login too
           setCheckAuth(true);
+          await refetchAuth?.();
           return navigate("/");
         }
         setErrorMessage("Login Error From google")
@@ -185,7 +179,7 @@ export default function SigninForm({setCheckAuth}) {
 
           {/* Social Buttons */}
           <div className="flex gap-3">
-            <button onClick={handleGoogleLogin} className="flex-1 flex items-center justify-center gap-2 border rounded-md h-[30px] hover:bg-gray-50">
+            <button type="button" onClick={handleGoogleLogin} className="flex-1 flex items-center justify-center gap-2 border rounded-md h-[30px] hover:bg-gray-50">
               <img src="https://www.svgrepo.com/show/355037/google.svg" alt="Google" className="w-5 h-5"/>
               Google
             </button>

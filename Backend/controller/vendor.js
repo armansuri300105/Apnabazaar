@@ -27,25 +27,26 @@ export const addVendorProduct = async (req, res) => {
       status: "Pending"
     });
 
-    await USER.findByIdAndUpdate(
-      req.user._id,
-      { $push: { "vendor.products": newProduct._id } },
-      { new: true }
-    );
+    const [, admins] = await Promise.all([
+      USER.findByIdAndUpdate(
+        req.user._id,
+        { $push: { "vendor.products": newProduct._id } },
+        { new: true }
+      ),
+      USER.find({ role: "Admin" }).select("_id").lean(),
+    ]);
 
-    const admins = await USER.find({role: "Admin"})
-
-    const vendor_id = req?.user?._id
-    const vendor = await USER.findById(vendor_id).populate("vendor")
-
-    for (const admin of admins){
-      await notification.create({
-        receiver: admin._id,
-        title: "New Product Added",
-        message: `New Product Added by ${vendor?.vendor?.companyName}`,
-        type: "new_product",
-        isRead: false
-      })
+    const companyName = req.user?.vendor?.companyName || "Vendor";
+    if (admins.length > 0) {
+      await notification.insertMany(
+        admins.map((admin) => ({
+          receiver: admin._id,
+          title: "New Product Added",
+          message: `New Product Added by ${companyName}`,
+          type: "new_product",
+          isRead: false,
+        }))
+      );
     }
 
     return res.json({
@@ -68,10 +69,13 @@ export const editVendorProduct = async (req ,res) => {
     if (!product){
       return res.status(404).json({success:false, message: "Product Not Found"})
     }
+    if (product.vendor?.toString() !== req.user._id.toString()) {
+      return res.status(403).json({success:false, message: "Unauthorized to edit this product"})
+    }
 
     product.name = name
     product.price = price
-    product.stock = parseInt(stock)
+    product.stock = parseInt(stock, 10)
     product.description = description
     product.category = category
     product.images = images
@@ -129,6 +133,7 @@ export const getVendorOrders = async (req, res) => {
     let orders = await ORDER.find({ 
         "items.product": { $in: vendorProductIds } 
     })
+    .sort({ createdAt: -1 })
     .populate({
         path: "items.product",
         model: "Product",
@@ -145,13 +150,15 @@ export const getVendorOrders = async (req, res) => {
       return res.json({ success: true, message: "No orders found for this vendor",orders: [],totalOrders: 0 });
     }
 
+    const vendorIdStr = req.user._id.toString();
+
     // Step 3: Filter items to only include vendor's products and remove empty orders
     orders = orders
       .map(order => {
         const vendorItems = order.items.filter(
           item => item.product && 
                   item.product.vendor && 
-                  item.product.vendor._id.toString() === req.user._id.toString()
+                  item.product.vendor.toString() === vendorIdStr
         );
         
         if (vendorItems.length === 0) return null;
@@ -186,11 +193,7 @@ export const updateOrderStatus = async (req,res) => {
       });
     }
 
-    const updatedOrder = await ORDER.findByIdAndUpdate(
-      id,
-      { orderStatus: nextStatus },
-      { new: true }
-    )
+    const existingOrder = await ORDER.findById(id)
       .populate({
         path: "items.product",
         model: "Product",
@@ -198,30 +201,47 @@ export const updateOrderStatus = async (req,res) => {
       })
       .populate("user", "name email");
 
-    if (!updatedOrder) {
+    if (!existingOrder) {
       return res.status(404).json({
         success: false,
         message: "Order not found",
       });
     }
 
-    const vendor = await USER.findById({_id: vendor_id})
-
-    const to = updatedOrder?.shippingAddress?.email
-    const name = updatedOrder?.shippingAddress?.name
-    const orderId = updatedOrder?.orderId
-    const status = nextStatus
-
-    if (status==="Delivered"){
-      vendor.vendor.totalOrders += 1
-      let total = 0
-      updatedOrder?.items?.map((item) => total+=item.price)
-      vendor.vendor.totalRevenue += total
+    const vendorIdStr = vendor_id.toString();
+    const vendorItems = (existingOrder.items || []).filter(
+      (item) => item.product?.vendor?.toString() === vendorIdStr
+    );
+    if (vendorItems.length === 0) {
+      return res.status(403).json({
+        success: false,
+        message: "Unauthorized to update this order",
+      });
     }
 
-    await vendor.save();
+    const previousStatus = existingOrder.orderStatus;
+    existingOrder.orderStatus = nextStatus;
+    const updatedOrder = await existingOrder.save();
 
-    await sendOrderStatusMail(to, name, orderId, status)
+    if (nextStatus === "Delivered" && previousStatus !== "Delivered") {
+      const vendorRevenue = vendorItems.reduce(
+        (sum, item) => sum + (Number(item.price) || 0) * (Number(item.quantity) || 0),
+        0
+      );
+      await USER.findByIdAndUpdate(vendor_id, {
+        $inc: { "vendor.totalOrders": 1, "vendor.totalRevenue": vendorRevenue },
+      });
+    }
+
+    const to = updatedOrder?.shippingAddress?.email;
+    const name = updatedOrder?.shippingAddress?.name;
+    const orderId = updatedOrder?.orderId;
+
+    if (to) {
+      sendOrderStatusMail(to, name, orderId, nextStatus).catch((mailErr) => {
+        console.error("Failed to send order status email:", mailErr);
+      });
+    }
 
     return res.json({
       success: true,
@@ -238,52 +258,47 @@ export const updateOrderStatus = async (req,res) => {
 }
 
 export const removeProduct = async (req,res) => {
-  const id = req.query.id;
-  const product = await PRODUCT.findOne({_id:id});
-  if (!product){
-      return res.status(400).json({success: false, message: "Product not found with this id"});
+  try {
+    const id = req.query.id;
+    const product = await PRODUCT.findOne({_id:id});
+    if (!product){
+        return res.status(404).json({success: false, message: "Product not found with this id"});
+    }
+    if (product.vendor?.toString() !== req.user._id.toString()) {
+        return res.status(403).json({success: false, message: "Unauthorized to delete this product"});
+    }
+    product.isActive = false
+    product.status = "Deleted"
+    await product.save()
+    return res.json({success: true, message: "product successfully removed"});
+  } catch (error) {
+    return res.status(500).json({success: false, message: error.message});
   }
-  product.isActive = false
-  product.status = "Deleted"
-  await product.save()
-  return res.json({success: true, message: "product successfully removed"});
 }
 
 export const getVendorLast7DaysOrders = async (req, res) => {
   try {
-    const vendorId = req.user._id; // current vendor
+    const vendorId = req.user._id;
+    const vendorProductIds = await PRODUCT.find({ vendor: vendorId }).distinct("_id");
+    if (vendorProductIds.length === 0) {
+      return res.json({ success: true, data: [] });
+    }
 
     const result = await ORDER.aggregate([
-      // Only last 7 days
       {
         $match: {
           createdAt: {
             $gte: new Date(Date.now() - 7 * 24 * 60 * 60 * 1000)
-          }
+          },
+          "items.product": { $in: vendorProductIds }
         }
       },
-      // Expand order items
       { $unwind: "$items" },
-
-      // Join with product collection
-      {
-        $lookup: {
-          from: "products",
-          localField: "items.product",
-          foreignField: "_id",
-          as: "product"
-        }
-      },
-      { $unwind: "$product" },
-
-      // Filter only the vendor's products
       {
         $match: {
-          "product.vendor": vendorId
+          "items.product": { $in: vendorProductIds }
         }
       },
-
-      // Group by day and count total orders
       {
         $group: {
           _id: { $dateToString: { format: "%b %d", date: "$createdAt" } },
@@ -307,45 +322,40 @@ export const getVendorLast7DaysOrders = async (req, res) => {
 
 export const getVendorsOrdersByCategory = async (req, res) => {
   try {
-    // Assuming req.user._id is already a MongoDB ObjectId type or converted later
-    const vendorId = req?.user?._id; 
+    const vendorId = req?.user?._id;
+    const vendorProductIds = await PRODUCT.find({ vendor: vendorId }).distinct("_id");
+    if (vendorProductIds.length === 0) {
+      return res.json({ success: true, data: [] });
+    }
 
     const result = await ORDER.aggregate([
       {
-        // Stage 1: Deconstruct the 'items' array to process each product individually
-        $unwind: "$items"
+        $match: {
+          "items.product": { $in: vendorProductIds }
+        }
+      },
+      { $unwind: "$items" },
+      {
+        $match: {
+          "items.product": { $in: vendorProductIds }
+        }
       },
       {
-        // Stage 2: Look up the full product document from the 'products' collection
         $lookup: {
           from: "products",
           localField: "items.product",
           foreignField: "_id",
-          as: "productDetails" // Renamed 'product' to 'productDetails' to be more descriptive
+          as: "productDetails"
         }
       },
+      { $unwind: "$productDetails" },
       {
-        // Stage 3: Deconstruct the 'productDetails' array
-        $unwind: "$productDetails"
-      },
-      {
-        // ----------------------------------------------------------------
-        // Stage 4: THE CRITICAL FIX - Filter by the Vendor ID found inside the product document.
-        // Assuming the 'products' collection has a field named 'vendor' which holds the vendor's _id.
-        $match: {
-          "productDetails.vendor": vendorId
-        }
-        // ----------------------------------------------------------------
-      },
-      {
-        // Stage 5: Group by the product's category and sum the quantity
         $group: {
           _id: "$productDetails.category",
           value: { $sum: "$items.quantity" }
         }
       },
       {
-        // Stage 6: Rename _id to name and keep value
         $project: {
           _id: 0,
           name: "$_id",
@@ -361,9 +371,9 @@ export const getVendorsOrdersByCategory = async (req, res) => {
 };
 
 export const getNotifications = async (req,res) => {
-  const vendor_id = req?.user?.id
+  const vendor_id = req?.user?._id
   try {
-    const notifications = await notification.find({receiver: vendor_id})
+    const notifications = await notification.find({receiver: vendor_id}).sort({ createdAt: -1 }).lean()
 
     return res.status(200).json({success: true, notifications})
   } catch (error) {
@@ -374,11 +384,12 @@ export const getNotifications = async (req,res) => {
 export const readNotification = async (req,res) => {
   const {note_id} = req.body
   try {
-    const note = await notification.findById(note_id)
+    const note = await notification.findOneAndUpdate(
+      { _id: note_id, receiver: req.user._id },
+      { isRead: true },
+      { new: true }
+    )
     if (!note) return res.status(404).json({success: false, message: "Notification not Found!"})
-    
-    note.isRead = true
-    await note.save()
 
     return res.status(200).json({success: true, message: "Notification Readed"})
   } catch (error) {

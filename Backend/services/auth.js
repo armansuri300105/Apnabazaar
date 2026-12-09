@@ -40,30 +40,31 @@ export const getuser = (token) => {
     try {
         if (!token) return null;
         // Verify token is valid and not expired
-        return jwt.verify(token, process.env.SECRET_KEY)
+        return jwt.verify(token, process.env.SECRET_KEY);
     } catch (error) {
-        console.error({error});
+        return null;
     }
 }
 
+const AUTH_SAFE_SELECT = "-password -history -verificationToken -verificationTokenExpiry";
+
+const loadAuthenticatedUser = async (token) => {
+    const decoded = getuser(token);
+    if (!decoded?.email) return null;
+    return USER.findOne({ email: decoded.email }).select(AUTH_SAFE_SELECT);
+};
+
 // Check if user has admin privileges
-export const checkAdmin = async (req,res,next) => {
+export const checkAdmin = async (req, res, next) => {
     try {
-        // Get admin token from cookie
-        const token = req?.cookies?.admin_token
+        const token = req?.cookies?.admin_token;
         if (!token) return res.status(401).json({ message: "No token provided" });
 
-        // Get user info from token
-        const decoded = getuser(token);
+        const user = await loadAuthenticatedUser(token);
+        if (!user) return res.status(401).json({ message: "Invalid token or user not found" });
 
-        // Find user in database (exclude password from results)
-        const user = await USER.findOne({email: decoded.email}).select("-password");
-        if (!user) return res.status(404).json({ message: "User not found" });
-
-        // Check if user is an admin
-        const role = user.role;
-        if (role!="Admin"){
-            return res.status(401).json({ message: "Unauthorized Access" });
+        if (user.role !== "Admin") {
+            return res.status(403).json({ message: "Unauthorized Access" });
         }
 
         req.user = user;
@@ -73,15 +74,13 @@ export const checkAdmin = async (req,res,next) => {
     }
 }
 
-export const auth = async (req,res,next) => {
+export const auth = async (req, res, next) => {
     try {
-        const token = req?.cookies?.token
+        const token = req?.cookies?.token;
         if (!token) return res.status(401).json({ message: "No token provided" });
 
-        const decoded = getuser(token);
-
-        const user = await USER.findOne({email: decoded.email}).select("-password");
-        if (!user) return res.status(404).json({ message: "User not found" });
+        const user = await loadAuthenticatedUser(token);
+        if (!user) return res.status(401).json({ message: "Invalid token or user not found" });
 
         req.user = user;
         next();
@@ -90,19 +89,16 @@ export const auth = async (req,res,next) => {
     }
 }
 
-export const checkVendor = async (req,res,next) => {
+export const checkVendor = async (req, res, next) => {
     try {
-        const token = req?.cookies?.token
+        const token = req?.cookies?.token;
         if (!token) return res.status(401).json({ message: "No token provided" });
 
-        const decoded = getuser(token);
+        const user = await loadAuthenticatedUser(token);
+        if (!user) return res.status(401).json({ message: "Invalid token or user not found" });
 
-        const user = await USER.findOne({email: decoded.email}).select("-password");
-        if (!user) return res.status(404).json({ message: "User not found" });
-
-        const role = user?.role;
-        if (role!=="vendor"){
-            return res.status(401).json({ message: "Unauthorized Access" });
+        if (user.role !== "vendor" || user.vendor?.status !== "Active") {
+            return res.status(403).json({ message: "Unauthorized Access" });
         }
 
         req.user = user;

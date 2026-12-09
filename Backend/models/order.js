@@ -45,9 +45,13 @@ const orderSchema = new mongoose.Schema({
         note: { type: String, default: "" },
         cancelledAt: { type: Date }
     },
-    totalAmount: { type: Number, required: true },
-    createdAt: { type: Date, default: Date.now }
+    totalAmount: { type: Number, required: true }
 }, {timestamps: true})
+
+orderSchema.index({ orderId: 1 }, { unique: true });
+orderSchema.index({ user: 1, createdAt: -1 });
+orderSchema.index({ createdAt: -1 });
+orderSchema.index({ "items.product": 1 });
 
 const ORDER = mongoose.model("Order", orderSchema)
 

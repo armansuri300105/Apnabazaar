@@ -123,7 +123,7 @@ const ResetPassword = () => {
         <p className="text-[12px] text-gray-500 text-center mt-[20px]">
           ← Back to{" "}
           <span
-            onClick={() => navigate("/login")}
+            onClick={() => navigate("/signin")}
             className="text-[#0f172a] cursor-pointer font-medium"
           >
             Login
